@@ -1,7 +1,7 @@
 # Rubicon 代工 & 订单管理系统 — 详细产品计划（v6）
 
 > 状态：**规划中，尚未开发**
-> v6 变更：根据 Sunberry 标准下单 PDF 样本重写 6.8.3 PDF 订单导入：优先读取表单字段；给出字段映射表；补全年份规则；按 SKU / UPC 匹配产品；用第 2 页 Pro Forma 交叉核对；同一 PO 再次下发时走修订流程；扫描件改为手工录入。订单新增要求提货日期、终端买家、发货要求等字段；物料新增 clientSku、unitUpc；ShipTo 新增 appointmentUrl。N17–N23 已确认。
+> v6 变更：根据 Sunberry 标准下单 PDF 样本重写 6.8.3 PDF 订单导入：优先读取表单字段；给出字段映射表；补全年份规则；按 SKU / UPC 匹配产品；用第 2 页 Pro Forma 交叉核对；同一 PO 再次下发时走修订流程；扫描件改为手工录入。订单新增要求提货日期、终端买家、发货要求等字段；物料新增 clientSku、unitUpc；ShipTo 新增 appointmentUrl。N17–N23 已确认。Organic 200ml 工作簿已确认与 1L 生产工作簿格式、验证完全相同（只是产品不同），直接复用同一套同步映射，不再需要提供该文件。
 > v5 变更：按你在第 19 节的全部回答更新。去掉 6 周仓储、品牌官网、Sage 对接；界面只做英文；所有用户强制 MFA；部署改为腾讯云（多伦多）+ MongoDB Atlas；Organic 200ml 纳入每日同步；盘点一律明盘；每批损耗按产品由 admin 填写。第 19 节改为答案汇总，新增第 20 节“待你提供的清单”和第 21 节“第二轮问题 N1–N12（已全部确认）”。不导入历史（期初手工录入）、并行期即用系统开票、长期免费数据库 + 每晚备份、邮件用 SendGrid。
 > 配套文档：[excel-logic-spec.md](./excel-logic-spec.md)（两个 Sunberry Excel 的完整解析：每张表的验证、公式、表间关系、VBA 宏）
 > 原始解析产物（overview.md、sheets.md、vba/*.bas）未纳入本仓库
@@ -17,7 +17,7 @@
 4. 技术栈与系统架构
 5. 角色与权限
 6. 功能需求详述（按模块）
-7. 数据模型（MongoDB）
+7. 数据模型（MongoDB）n
 8. 编号规则
 9. 计算规则汇总（从 Excel 迁移）
 10. API 清单
@@ -1095,7 +1095,7 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 
 - 保存前 admin 可以修改 BOL 号和批号（保留 Excel 的灵活性），由唯一索引防止重复。
 - 每个客户配置自己的发票前缀，避免冲突（N9）。
-- Organic 200ml 线的批号 / BOL 是否用同一套编号，待分析其 Excel 后确认（L3）。
+- Organic 200ml 线与 1L 使用同一套编号规则（工作簿格式相同）。
 
 ---
 
@@ -1341,7 +1341,7 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 **同步的工作簿（3 个）**：
 1. `SunberryBOL_*.xlsm`（1L 订单 / BOL）
 2. `Sunberry_Production_Records_*.xlsm`（1L 流水 / 生产 / 发票）
-3. `Sunberry_Organic_Production_Records_*.xlsm`（Organic 200ml，Q-GEN-1）——**需要你提供文件，我在阶段 2 开始前先做结构分析**，映射规则以分析结果为准（默认与 1L 生产工作簿结构相同）。
+3. `Sunberry_Organic_Production_Records_*.xlsm`（Organic 200ml，Q-GEN-1）——**已确认与 1L 生产工作簿的格式和验证完全相同，只是产品不同**。直接复用 1L 生产工作簿的同步映射，用 `sourceWorkbook = organic200ml` 区分来源；物料按 Items 主数据匹配（200ml 产品清单见 L3）。
 
 **上传方式**：文件在公司内网盘，云端访问不到。
 1. **网页上传**：admin 在“数据同步”页面拖入文件。
@@ -1410,7 +1410,7 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 |---|---|---|---|
 | **0 ✅** | Excel 逻辑解析 | `excel-logic-spec.md` | 已完成 |
 | **1 基础** | 后端脚手架（NestJS、配置、日志、Swagger、健康检查、CI、Docker）；前端基础（Element Plus、i18n 英文、三套布局、axios、路由守卫）；认证 + **全员 MFA** + 权限、用户管理、种子 superadmin；公开首页 + CMS + 联系表单；腾讯云 staging 环境 + Atlas + COS + 每晚备份 | 可登录的空壳系统 + 公开首页 | 三种角色登录（含 Microsoft Authenticator 绑定）后进入各自布局；越权访问返回 403 / 404；忘记密码邮件可用；首页内容可在后台编辑并发布；备份文件出现在 COS |
-| **2 主数据 + 同步** | 客户、地址、承运商、物料、价格、配方 CRUD；导入模板 + dummy 数据；**Organic 工作簿分析**；**每日 Excel 同步（3 个工作簿）**（期初设置阶段 + 手工期初表单 / 模板、同步开始日 T0、上传页 + 同步小工具 + 导入报告 + 异常队列 + 对账） | 主数据管理；数据同步页面 | 导入两次结果一致（幂等）；手工期初录入后与 Excel 对账为 0；之后每日对账差异为 0 |
+| **2 主数据 + 同步** | 客户、地址、承运商、物料、价格、配方 CRUD；导入模板 + dummy 数据；**每日 Excel 同步（3 个工作簿，Organic 复用 1L 生产映射）**（期初设置阶段 + 手工期初表单 / 模板、同步开始日 T0、上传页 + 同步小工具 + 导入报告 + 异常队列 + 对账） | 主数据管理；数据同步页面 | 导入两次结果一致（幂等）；手工期初录入后与 Excel 对账为 0；之后每日对账差异为 0 |
 | **3 库存** | 流水与余额（事务）、收货 / 期初 / 调整 / 样品表单、冲销、负库存警告、月结锁账、流水和余额查询 | 库存模块 | 并发写入时余额正确；冲销后余额恢复；负库存弹出警告；锁账月份不能录入 |
 | **4 生产** | 生产单向导（计算预览、过账、作废、附件）、批号生成、空白 QC 批次单 PDF、配方计算（每批损耗按产品）与成本 | 生产模块 | 用 Excel 历史生产记录回放：批次、损耗、建议用量与 Excel 一致 |
 | **5 订单 + BOL** | 订单（admin）、Open Orders 看板、copack 门户下单（含批量下单）、**PDF 订单导入（模板维护 + 解析 + 自动匹配 + 对照核对提交）**、接单 / 确认流程、BOL（拆托、FIFO 批号建议、PDF、发货过账、签字版上传）、通知邮件 | 订单到出货全流程 | 用 3 张真实 BOL 对比：托数、毛重、PDF 版式一致；发货后库存正确扣减；**用样本 PDF（12-9506 / ME10150724-01）导入**：表单字段全部读对，Passion 750 + Dragon 750 自动匹配，DeliverBy 补全为次年 1/4，Pro Forma 核对通过；再导入一份修订版，确认能正确显示差异并更新订单 |
@@ -1438,7 +1438,6 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | 不导入历史，期初手工录入 | T0 之前的数据查不到；手工期初录错会导致每日对账持续有差异 | 原 Excel 存档备查；期初录入后先对账为 0 才开始同步；期初模板可批量上传，减少手工错误 |
 | 全员强制 MFA，客户首次登录有门槛 | 客户抱怨、联系 admin 重置 | 首次登录引导页 + 图文说明；恢复码；admin 可重置 MFA |
 | 正式主数据清单晚到 | 测试数据与实际不符 | 测试数据标记 `dummy`；提供批量更新导入；导入时比对差异 |
-| Organic 工作簿结构与 1L 不同 | 同步映射要单独开发 | 阶段 2 开始前先分析文件 |
 
 ---
 
@@ -1646,7 +1645,7 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 ### N. 其它
 | 编号 | 决定 |
 |---|---|
-| Q-GEN-1 | **Organic 200ml 纳入，并参与每日 Excel 同步**；文件和清单由你提供 |
+| Q-GEN-1 | **Organic 200ml 纳入，并参与每日 Excel 同步**；工作簿格式和验证与 1L 相同，只需提供 200ml 产品清单（L3） |
 | Q-GEN-2 | 先只做 Sunberry；新客户用模板导入 |
 | Q-GEN-3 | 界面只做英文 |
 | Q-GEN-4 | BOL 用 lb，库存用 kg |
@@ -1663,7 +1662,7 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 |---|---|---|---|---|
 | L1 | 初始 superadmin 名单（**至少 2 人**，用于 MFA 互相重置） | Q-SEC-2 | 阶段 1 开始前 | 姓名 + 邮箱 |
 | L2 | Logo、品牌色、首页图片和文案 | Q-WEB-4 | 阶段 1 | 图片文件 + 文字 |
-| L3 | **Organic 200ml 的 Excel 文件** | Q-GEN-1 | **阶段 2 开始前**（同步需要先分析） | `.xlsm` 原文件 |
+| L3 | **Organic 200ml 产品清单**（产品名、Item Code、每箱盒数、每托箱数、每箱重量、GTIN、FCE / SID，以及 200ml 专用的原料和包材） | Q-GEN-1 | 阶段 2 开始前 | 模板 18.3 Items（productLine = `Organic 200ml`） |
 | L4 | 正式产品名称和规格清单（每箱盒数、每托箱数、每箱重量、200ml 规格） | Q-DATA-2、Q-DATA-3 | 阶段 2 开始前 | 模板 18.3 Items |
 | L5 | GTIN 核对清单（Pineapple / Cranberry 等疑似错误） | Q-DATA-1 | 阶段 2 开始前 | 模板 18.3 的 gtin14 列 |
 | L6 | 各产品每批损耗（L），以及 Dragonfruit 配方页 “+300” 是否写错 | Q-PRD-4 | 阶段 4 开始前（系统里 admin 也可以直接改） | 模板 18.5 lossLitersPerBatch |
@@ -1698,7 +1697,7 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 | N6 | “重新开始”的含义 | **不导入历史数据**；物料编码沿用现有编码 | 3、15 节 |
 | N7 | 首页署名 | Rubicon Food Products | 6.1 |
 | N8 | buyer 销售发票 | 你会提供样本（L15） | 6.12、8 节 |
-| N9 | 编号细节 | 全部同意默认方案：BOL 日期取创建日；批号 NNN 全局递增并接续 Excel；同一产品同月沿用同一批号；每个客户各用一个发票前缀；Organic 的编号待分析文件后确认 | 8 节 |
+| N9 | 编号细节 | 全部同意默认方案：BOL 日期取创建日；批号 NNN 全局递增并接续 Excel；同一产品同月沿用同一批号；每个客户各用一个发票前缀；Organic 200ml 与 1L 用同一套编号规则 | 8 节 |
 | N10 | 并行期发票 | **并行期第一天就用系统正式开票**，Excel 停止开票 | 6.12、15 节 |
 | N11 | T0 期初怎么接上 | **都不自动导入**，期初余额和未完成订单由 admin 手工录入（表单或模板上传）；之后每日同步按 Customer PO 更新这些订单 | 15.2、18.8 |
 | N12 | 邮件服务 | **SendGrid** | 4.1、6.16 |
