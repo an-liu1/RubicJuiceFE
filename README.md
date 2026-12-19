@@ -6,6 +6,7 @@ Frontend for the Rubicon co-packing & order management system (Vue 3 + Vite).
 
 - [Product plan](./docs/plan.md) — scope, roles, modules, data model, API, rollout
 - [Excel logic spec](./docs/excel-logic-spec.md) — validations, formulas, cross-sheet relations and VBA from the Sunberry workbooks
+- [Requirements confirmation (client)](./docs/requirements-confirmation.md) — business rules, Excel logic and data the client needs to confirm / provide
 
 ## Development
 
