@@ -1,6 +1,18 @@
-# Rubicon 代工 & 订单管理系统 — 详细产品计划（v6）
+# Rubicon 代工 & 订单管理系统 — 详细产品计划（v7）
 
 > 状态：**规划中，尚未开发**
+> v7 变更（甲方第一轮书面反馈，见 21.4）：
+> - **取消下单客户（buyer）**：只有代工客户；buyer 门户、产品目录、销售发票、Rubicon 自有产品全部移除。
+> - **权限改为由 superadmin 按用户配置**：每个模块分无 / 查看 / 编辑，可限定 admin 能看哪些客户（5.3）。superadmin 可以按客户查看全部数据（客户视图，6.11）。
+> - **原料分两层扣减**：订单进来时按配方做预估占用（虚拟扣减），生产过账时才按实际领料扣减（6.6.5）。新订单自动检查成品和原料是否足够。
+> - 新增：生产计划页（按配方计算）、配方 / 新产品管理、**退货**（退回入库或报废，6.9.6）、**数据中心**（筛选、展示、下载，6.10.1）。
+> - **拆单发货时 admin 介入**：计算值（托数、毛重、拆托）可以手工改，所有校验只警告、不阻止（6.9.2）。
+> - Excel 疑点已有答复：
+>   - 每批损耗统一 400 L。
+>   - 产品名以 “100% Mango Juice” 写法为准。
+>   - 承运商以 SABRETOOTH / GROUNDLINX / HIGHLIGHT 为准。
+>   - 发票不再显示金额英文大写。
+>   - PDF 订单行数不固定，按实际行数读取。
 > v6 变更：根据 Sunberry 标准下单 PDF 样本重写 6.8.3 PDF 订单导入：优先读取表单字段；给出字段映射表；补全年份规则；按 SKU / UPC 匹配产品；用第 2 页 Pro Forma 交叉核对；同一 PO 再次下发时走修订流程；扫描件改为手工录入。订单新增要求提货日期、终端买家、发货要求等字段；物料新增 clientSku、unitUpc；ShipTo 新增 appointmentUrl。N17–N23 已确认。Organic 200ml 工作簿已确认与 1L 生产工作簿格式、验证完全相同（只是产品不同），直接复用同一套同步映射，不再需要提供该文件。
 > v5 变更：按你在第 19 节的全部回答更新。去掉 6 周仓储、品牌官网、Sage 对接；界面只做英文；所有用户强制 MFA；部署改为腾讯云（多伦多）+ MongoDB Atlas；Organic 200ml 纳入每日同步；盘点一律明盘；每批损耗按产品由 admin 填写。第 19 节改为答案汇总，新增第 20 节“待你提供的清单”和第 21 节“第二轮问题 N1–N12（已全部确认）”。不导入历史（期初手工录入）、并行期即用系统开票、长期免费数据库 + 每晚备份、邮件用 SendGrid。
 > 配套文档：[excel-logic-spec.md](./excel-logic-spec.md)（两个 Sunberry Excel 的完整解析：每张表的验证、公式、表间关系、VBA 宏）
@@ -17,7 +29,7 @@
 4. 技术栈与系统架构
 5. 角色与权限
 6. 功能需求详述（按模块）
-7. 数据模型（MongoDB）n
+7. 数据模型（MongoDB）
 8. 编号规则
 9. 计算规则汇总（从 Excel 迁移）
 10. API 清单
@@ -31,7 +43,7 @@
 18. 需要你提供的数据（导入模板）
 19. 已确认的问题（答案汇总）
 20. 待你提供的清单（按阶段提醒）
-21. **第二轮问题（N1–N23）**
+21. **第二轮问题（N1–N23）+ 甲方第一轮反馈（F1–F24）**
 
 ---
 
@@ -76,7 +88,7 @@
 
 - **G1 单一数据源**：订单 → BOL → 出货 → 库存流水自动串联，一次录入。
 - **G2 规则保真**：Excel 中的验证、计算和宏流程在系统里 1:1 实现，见第 9 节。
-- **G3 多客户**：支持多个代工客户和下单客户，数据隔离，界面按客户类型区分。
+- **G3 多客户**：支持多个代工客户，数据隔离；superadmin 按用户配置访问权限（F1：没有下单客户）。
 - **G4 客户自助**：客户能下单，查看订单、BOL、库存和发票。
 - **G5 平滑过渡**：并行期每天自动导入 Excel，对账一致后按模块切换。
 - **G6 盘点数字化**：支持扫码枪、手机摄像头、文件导入三种录入。
@@ -88,9 +100,11 @@
 | 公开首页（Co-Packing 介绍 + 联系 + 登录，内容可后台编辑） | Rubicon Exotic 品牌官网、Where to Buy |
 | 登录 + 权限 + 全员 MFA | Sage 对接（已确认不对接，数据只在本系统） |
 | 主数据（客户、地址、承运商、物料、价格、配方） | 6 周仓储计费（已确认移除） |
-| 库存流水、生产、订单、下单门户（copack + buyer）、BOL | 在线支付、应收账款 |
+| 库存流水（含退货）、生产、订单（含成品 / 原料够不够的检查）、客户下单门户、BOL | 在线支付、应收账款 |
+| 生产计划（按配方计算原料需求）、原料预估占用、配方 / 新产品管理 | **下单客户（buyer）门户、产品目录、销售发票、Rubicon 自有产品**（F1 已确认不做） |
+| 数据中心（任意筛选、展示、下载）、客户视图（superadmin 按客户查看全部数据） | 发票金额英文大写（F18 已确认不要） |
 | 报表、仪表盘、提货 / 生产日历 | 移动 App（第一期用响应式网页） |
-| 发票（代工费 + 原料费；buyer 销售发票） | 托盘标签 SSCC、箱唛打印 |
+| 发票（代工费 + 原料费） | 托盘标签 SSCC、箱唛打印 |
 | 配方计算 + 成本测算 + 空白 QC 批次单 | 电子 QC 记录（实测值判定） |
 | 盘点（三种录入，明盘） | 多仓库 / 库位管理（目前只有一个仓库，有变化时再加） |
 | 每日 Excel 同步（3 个工作簿）+ 对账 | 站内通知（铃铛） |
@@ -103,7 +117,9 @@
 | 术语 | 含义 |
 |---|---|
 | Copack / 代工 | Rubicon 为客户生产其品牌产品 |
-| Client | 系统中的客户：copack（代工客户）或 buyer（下单客户） |
+| Client | 系统中的客户，都是 copack（代工客户）；第一期没有下单客户（F1） |
+| 预估占用（Reserved） | 未发订单在成品不够时，按配方算出的原料 / 包材需求量。只是“虚拟扣减”，不产生流水 |
+| 预估可用 | 原料实际库存 − 预估占用 |
 | Customer PO | 终端客户的采购单号，是订单和 BOL 的主键（Excel 里 sheet 名为 `BOL_<PO>`） |
 | SunBerry No. / clientOrderNo | 品牌方（客户）的订单号 |
 | BOL | Bill of Lading，提货单 / 出货单 |
@@ -127,7 +143,7 @@
 | D3 | 数据库 | **MongoDB**（Atlas 云） |
 | D4 | 部署 | 云部署（详见 D17） |
 | D5 | 角色 | superadmin、admin 给 Rubicon 员工；client 给客户 |
-| D6 | 客户类型 | client 分 **copack（代工客户）** 和 **buyer（下单客户）**，界面区分、访问限制 |
+| D6 | 客户类型 | ~~copack + buyer~~ → **只有代工客户（copack）**（F1） |
 | D7 | 多客户 | 支持；客户资料由你按第 18 节模板提供 |
 | D8 | 第一期范围 | 包含发票（代工费 + 原料费）、配方计算和成本测算、空白 QC 批次单；**不含 6 周仓储** |
 | D9 | 编号 | 系统按现有格式自动生成（BOL 号、批号、发票号） |
@@ -144,6 +160,11 @@
 | D20 | 历史数据 | **不导入历史**（N6）；同步开始日 T0 的期初余额和未完成订单**由 admin 手工录入**（N11），之后只导入新增数据 |
 | D21 | 发票 | **并行期就用系统正式开票**（N10）：发票模块一开始就是系统模式，Excel 不再开票 |
 | D22 | 备份 | 接受免费集群 + 每晚备份，实际 RPO 24 小时（N1） |
+| D23 | 权限 | **superadmin 按用户配置**：每个模块分 无 / 查看 / 编辑；admin 可以限定只看指定客户；client 只能看本客户（F2） |
+| D24 | 原料扣减 | **两层**：订单进来时按配方做预估占用（虚拟扣减，不产生流水）；生产过账时按实际领料扣减。报表分开显示（F5） |
+| D25 | 新订单检查 | 新建、接单、PDF 导入、修订订单时，检查成品可用量和原料预估可用量，不够时只警告（F6） |
+| D26 | 退货 | 按 BOL 登记，admin 选择退回入库或报废（F7） |
+| D27 | 拆单 / 手工介入 | 发货时可以拆单，计算值可以手工改（需填原因），校验只警告、不阻止，admin 确认（F8） |
 
 ---
 
@@ -203,9 +224,9 @@ flowchart LR
 
 ### 4.3 后端模块划分（NestJS）
 
-`auth`（含 MFA）、`users`、`clients`、`ship-to`、`carriers`、`items`、`prices`、`recipes`、`lots`、`inventory`（transactions + balances）、`production`、`orders`、`bols`、`reports`、`calendar`、`dashboard`、`invoices`、`stock-counts`、`imports`（模板导入 + Excel 每日同步）、`numbering`、`notifications`、`cms`（公开页面内容）、`settings`、`audit`、`files`、`backup`、`health`。
+`auth`（含 MFA）、`users`、`permissions`、`clients`、`ship-to`、`carriers`、`items`、`prices`、`recipes`、`planning`（生产计划 + 预估占用 + 订单检查）、`lots`、`inventory`（transactions + balances）、`production`、`orders`、`bols`、`returns`、`reports`、`data-explorer`（数据中心）、`calendar`、`dashboard`、`invoices`、`stock-counts`、`imports`（模板导入 + Excel 每日同步）、`numbering`、`notifications`、`cms`（公开页面内容）、`settings`、`audit`、`files`、`backup`、`health`。
 
-公共层：`ClientScopeInterceptor`、`RolesGuard`、`AuditInterceptor`、`TransactionService`（Mongo session 封装）、统一异常过滤器、分页 / 排序 / 筛选 DTO。
+公共层：`ClientScopeInterceptor`（client 用户限本客户；admin 限其客户范围）、`PermissionsGuard`（按模块 + 查看 / 编辑校验）、`AuditInterceptor`、`TransactionService`（Mongo session 封装）、统一异常过滤器、分页 / 排序 / 筛选 DTO。
 
 ### 4.4 前端结构（在现有 `src/` 上扩展）
 
@@ -213,12 +234,12 @@ flowchart LR
 src/
   api/            # axios 实例 + 各模块 API
   layouts/        # PublicLayout / AdminLayout / PortalLayout
-  router/         # 路由表 + 守卫（roles / clientTypes / mustChangePassword）
+  router/         # 路由表 + 守卫（roles / permissions / mustChangePassword）
   stores/         # auth、app、dict（主数据缓存）
   views/public/   # 公开首页（Co-Packing、联系）
   views/auth/
   views/admin/    # 后台各模块
-  views/portal/   # 客户门户（copack / buyer）
+  views/portal/   # 客户门户（代工客户）
   components/     # 通用组件：DataTable、ItemSelect、LotSelect、ScanInput、PdfPreview、ImportWizard
   composables/    # useScanner、usePermission、useTable
   i18n/           # en（只启用英文）
@@ -235,43 +256,54 @@ src/
 |---|---|---|
 | superadmin | Rubicon 管理层 / IT | 系统初始化时生成第一个（命令行 seed） |
 | admin | Rubicon 员工（生产、仓库、销售、财务） | superadmin |
-| client | 客户员工 | superadmin / admin；绑定一个客户 |
+| client | 代工客户员工 | superadmin / 有“用户管理”权限的 admin；绑定一个客户 |
 
-【Q-ROLE-1 已确认】第一期所有 admin 权限相同；预留 `permissions[]` 字段，以后需要仓库员等细分角色时再启用。
+【F2 已确认，替代 Q-ROLE-1】**superadmin 控制 admin 和客户的访问权限**：
+- superadmin 永远拥有全部权限，并可以按客户查看全部数据（6.11 客户视图）。
+- admin、client 的权限由 superadmin 按用户配置（见 5.3）。新建用户时套用默认模板，即下表 5.2，再按需调整。
 
-### 5.2 权限矩阵（✔ 全部 / R 只读 / 本 = 仅本客户 / — 无）
+### 5.2 默认权限模板（✔ 编辑 / R 只读 / 本 = 仅本客户 / — 无；superadmin 可以按用户修改 admin 和 client 两列）
 
-| 模块 | superadmin | admin | client：copack | client：buyer |
-|---|---|---|---|---|
-| 公开首页 | ✔ | ✔ | ✔ | ✔ |
-| 公开首页内容编辑（CMS） | ✔ | ✔ | — | — |
-| 用户管理 | ✔（含 admin） | 仅 client 用户 | — | — |
-| 系统设置 / 审计日志 | ✔ | R（设置） | — | — |
-| 客户、地址、承运商 | ✔ | ✔ | 本：地址 R（只能选，不能改） | 本：地址 R |
-| 物料 / 价格 | ✔ | ✔ | 本：物料 R，无成本价 | 产品目录 + 销售价 |
-| 配方 | ✔ | ✔ | —（门户开关可开放规格） | — |
-| 库存流水 | ✔ | ✔ | 本 R（不显示 Rubicon 内部备注） | — |
-| 库存余额 | ✔ | ✔ | 本 R（成品 + 寄存原料） | — |
-| 生产记录 | ✔ | ✔ | 本 R（日期 / 产品 / 批号 / 箱数） | — |
-| 订单 | ✔ | ✔ | 本：新建 / 查看；接单前可改、可撤销 | 本：新建 / 查看；接单前可改、可撤销 |
-| BOL | ✔ | ✔ | 本 R + 下载 PDF | 本：发货状态 |
-| 报表 | ✔ | ✔ | 本：库存、出货、生产汇总 | — |
-| 发票 | ✔ | ✔ | 本 R + 下载 | 本 R + 下载 |
-| 盘点 | ✔ | ✔ | — | — |
-| Excel 同步 | ✔ | ✔ | — | — |
+| 模块 | superadmin | admin（默认） | client（默认） |
+|---|---|---|---|
+| 公开首页 | ✔ | ✔ | ✔ |
+| 公开首页内容编辑（CMS） | ✔ | ✔ | — |
+| 用户管理 | ✔（含 admin 和权限配置） | 仅创建 / 停用 client 用户（不能改权限） | — |
+| 系统设置 / 审计日志 | ✔ | R（设置） | — |
+| 客户、地址、承运商 | ✔ | ✔ | 本：地址 R（只能选，不能改） |
+| 物料 / 价格 | ✔ | ✔ | 本：物料 R，无成本价 |
+| 配方 / 生产计划 | ✔ | ✔ | —（可单独开放规格） |
+| 库存流水 | ✔ | ✔ | 本 R（不显示 Rubicon 内部备注） |
+| 库存余额（含原料预估占用） | ✔ | ✔ | 本 R（成品 + 寄存原料） |
+| 生产记录 | ✔ | ✔ | 本 R（日期 / 产品 / 批号 / 箱数） |
+| 订单 | ✔ | ✔ | 本：新建 / 查看；接单前可改、可撤销 |
+| BOL / 退货 | ✔ | ✔ | 本 R + 下载 PDF |
+| 报表 / 数据中心 | ✔ | ✔ | 本：库存、出货、生产汇总 |
+| 发票 | ✔ | ✔ | 本 R + 下载 |
+| 盘点 | ✔ | ✔ | — |
+| Excel 同步 | ✔ | ✔ | — |
+| 客户视图 | ✔ | 按客户范围 | — |
 
 ### 5.3 访问控制实现
 
-- **JWT 载荷**：`sub, role, clientId?, clientTypes[]?, permissions[]?, tokenVersion`。
-- **接口层**：`@Roles('admin')`、`@ClientTypes('copack')` 装饰器 + `RolesGuard`。
-- **数据层**：`ClientScopeInterceptor` 对 client 用户：
-  - 查询强制带 `clientId = user.clientId`；
-  - 写入时强制覆盖 `clientId`；
-  - 按 ID 读取时校验归属，不属于本客户则返回 404，不泄露资源是否存在。
+- **权限配置（F2，superadmin 在“用户与权限”页面操作）**：
+  - **模块权限**：对每个模块选 无 / 查看 / 编辑（编辑包含查看）。
+  - **导出权限**：一个开关，控制能否在报表和数据中心下载数据。
+  - **客户范围**（只对 admin）：全部客户，或指定的几个客户。范围外客户的数据在所有页面、报表、导出中都不可见。
+  - **client 用户**：固定只能看本客户；superadmin 在门户模块范围内勾选（下单、成品库存、寄存原料、生产记录、BOL、发票、报表、规格）。这替代原来按客户配置的“门户开关”：客户级开关作为该客户新用户的默认值保留。
+  - **模板**：内置“admin 默认”“client 默认”两个模板，也可以自建模板（如“仓库”“财务”）。新用户套用模板后，可以逐项调整。
+  - 只有 superadmin 能修改权限；有“用户管理”权限的 admin 只能用默认模板创建和停用 client 用户。
+  - 权限修改**立即生效**（用户的 `permVersion` 加 1，下一次请求就按新权限校验），并记入审计日志。
+- **JWT 载荷**：`sub, role, clientId?, permVersion, tokenVersion`。完整权限放在服务端缓存，每次请求比对 `permVersion`。
+- **接口层**：`@RequirePermission('orders', 'edit')` 装饰器 + `PermissionsGuard`；superadmin 直接放行。
+- **数据层**：`ClientScopeInterceptor`：
+  - client 用户：查询强制带 `clientId = user.clientId`；写入时强制覆盖 `clientId`。
+  - admin 用户：如果设置了客户范围，查询强制带 `clientId ∈ clientScope`。
+  - 按 ID 读取时校验归属，不在范围内则返回 404，不泄露资源是否存在。
 - **字段层**：client 响应使用专门的序列化 DTO，剔除成本价、内部备注、配方、Rubicon 提供的原料价格等。
 - **前端**：
-  - 路由 `meta: { roles, clientTypes }`，导航守卫拦截并跳到 403 页面。
-  - 菜单按权限生成。
+  - 路由 `meta: { roles, permission }`，导航守卫拦截并跳到 403 页面。
+  - 菜单、按钮（新建 / 编辑 / 导出）按权限显示。
   - `/admin` 和 `/portal` 两套布局、两套配色，Logo 区显示 “Rubicon Internal” 和 “Customer Portal”。
 - **账号安全**：
   - 首次登录强制改密码，并**强制绑定 MFA**。
@@ -329,11 +361,13 @@ src/
 
 ### 6.3 用户管理
 
-- **列表**：邮箱、姓名、角色、所属客户、状态、最后登录时间；按角色、客户、状态筛选。
+- **列表**：邮箱、姓名、角色、所属客户、权限模板、客户范围、状态、最后登录时间；按角色、客户、状态筛选。
 - **新建**：
-  - superadmin 可以建 admin 和 client；admin 只能建 client。
+  - superadmin 可以建 admin 和 client；有“用户管理”权限的 admin 只能建 client。
   - client 必须选择客户。
+  - 选择权限模板（默认按角色）；superadmin 可以继续逐项调整（见 5.3）。
   - 创建后发欢迎邮件（含设置密码链接）。
+- **权限页**（superadmin）：模块 × 无 / 查看 / 编辑 的勾选表、导出开关、客户范围（admin）；模板管理；“按模板批量应用”。
 - **编辑 / 停用**：停用后立即失效。不允许删除，只能停用，以保留审计记录。
 - **重置**：重置密码、重置 MFA（见 5.3 的权限规则）。
 - **校验**：邮箱唯一（不区分大小写）；不能停用最后一个 superadmin；不能修改自己的角色；系统提示保持至少 2 个 superadmin。
@@ -347,7 +381,7 @@ src/
 |---|---|---|
 | code | 简码，用于编号，如 `SB` | 必填、唯一、2–6 位大写字母或数字 |
 | name | 全称 | 必填 |
-| clientTypes | `copack` / `buyer`，可多选 | 至少一个 |
+| clientType | 固定为 `copack`（F1：没有下单客户）；字段保留，便于以后扩展 | — |
 | billingAddress、contacts[] | 账单地址、联系人 | |
 | currency | CAD / USD | 必填 |
 | copackFee | 默认代工费 / 箱（如 2.70） | copack 必填，≥ 0 |
@@ -357,7 +391,7 @@ src/
 | taxConfig | 税号、税率（GST/HST）；默认 CAD、不收税，按客户配置 | |
 | invoiceEmails、dailyEmails | to[] / cc[] | 邮箱格式 |
 | numbering | bolPrefix（`RUB-SB`）、lpoPrefix（`RP`） | |
-| portalSettings | 门户可见项开关：寄存原料余额、生产记录、配方规格 | |
+| portalSettings | 该客户新用户的默认门户可见项：寄存原料余额、生产记录、配方规格（具体到每个用户由 superadmin 调整，见 5.3） | |
 | status | active / inactive | |
 
 #### 6.4.2 收货地址 ShipTo（来源：`Sunberry_Validation` A–D、`Customer List`）
@@ -373,7 +407,7 @@ src/
 
 #### 6.4.3 承运商 Carriers
 
-- 字段：name、aliases[]（如 SABRETOOTH / SABREETOOTH，GROUNDLINX / GROUNDLIX，highlight / HIGHLIGHT）、contact、active。
+- 字段：name、aliases[]、contact、active。正式名称已确认（F14）：**SABRETOOTH**（别名 SABREETOOTH）、**GROUNDLINX**（别名 GROUNDLIX）、**HIGHLIGHT**（别名 highlight）。
 - 导入历史数据时按别名归一化。BOL 里用下拉框选择，并允许“新增承运商”。
 
 #### 6.4.4 物料 Items（来源：`Master_Material_List`、`Sunberry_Validation` E–F、`FCE SID`、`Pallet Qty_RM` 校验表）
@@ -383,7 +417,7 @@ src/
 | clientId | 物料所属客户；Rubicon 共用物料为 null |
 | sageCode（界面显示为 Item Code） | 唯一，如 `SBNM12X1L`、`CCMA-17`、`PMPA-SBNM`；不对接 Sage，只沿用现有编码作为物料编号 |
 | name | 如 “SunBerry Farms Mango 100% Juice” |
-| aliases[] | 历史名称变体（如 “Sunberry Farms 100% Mango Juice” 与 “SunBerry Farms Mango 100% Juice”，两个工作簿写法不同） |
+| aliases[] | 历史名称变体。正式名称统一用 “100% Mango Juice” 写法（如 “Sunberry Farms 100% Mango Juice”，F13）；另一种写法 “SunBerry Farms Mango 100% Juice” 作为别名 |
 | type | FG / RM / PKG |
 | category | FinishedGoods、Pulp、Flavor、DryIngredient、Laminate、Packaging、Water（来自 `Data_Sheet` D 列） |
 | suppliedBy | client / rubicon（决定是否算原料费、是否计入客户寄存余额） |
@@ -399,7 +433,7 @@ src/
   - FG 必须填 casesPerPallet 和 unitsPerCase。
   - packUnit 为 Drum 或 Pail 时，packSizeKg 必填。
   - gtin14 做 14 位校验位验证。
-- 【Q-DATA-1/2/3】部分 GTIN 有重复或疑似错误（Pineapple 和 Cranberry 都是 `10856128004034`），产品名两个工作簿写法不同。**开发阶段先用生产工作簿的写法和 Excel 默认规格（12 盒/箱、75 箱/托、28.33 lb/箱）做测试数据**，疑似错误的条目在导入时标记；你之后提供正式清单再更新（见第 20 节）。
+- 【Q-DATA-1/2/3 + F10/F17】部分 GTIN 有重复或疑似错误（Pineapple 和 Cranberry 都是 `10856128004034`），产品名两个工作簿写法不同。**客户会提供所有产品的固定清单（含 GTIN）和物料编码清单**（L4、L21）；在那之前用生产工作簿的写法和 Excel 默认规格（12 盒/箱、75 箱/托、28.33 lb/箱）做测试数据，疑似错误的条目在导入时标记。产品和地址主数据**全系统只维护一份**（F19）。
 - 仓库：目前只有一个（Richmond Hill）。数据模型预留 `warehouseId`，以后有外租仓库时再启用（Q-DATA-5，见第 20 节提醒）。
 
 #### 6.4.5 价格 Prices
@@ -407,13 +441,13 @@ src/
 - 类型：
   - `copack`：代工费覆盖。
   - `rm_standard`：Rubicon 提供原料的标准价，按季度生效，如 “Q4 2026”。
-  - `sale`：buyer 客户的销售价（客户专属价格表）。
+  - （~~`sale`：buyer 销售价~~，F1 已移除。）
 - 字段：clientId?、itemId、priceType、price、currency、effectiveFrom、effectiveTo?、label。
 - 规则：按单据日期取当时生效的价格；同一物料、同一类型、同一生效日只能有一条。
 
 #### 6.4.6 配方 Recipes（来源：`Master_Recipe_List` + 16 张配方页，如 Mango、Guava…）
 
-- **表头**：fgItemId、version、status（draft / active / archived）、batchSizeKg（如 10045）、**lossLitersPerBatch（每批固定损耗，每个产品不同，由 admin 填写；初始值从各配方页 J31 导入：多数为 400，Grape / MNectar 为 500，Dragonfruit 为 “+300” 将标记为待核对）**、density（公式计算）、expectedCasesPerBatch = (每批升数 − lossLitersPerBatch) / 12、specs（Brix、酸度范围，维 C，pH，风味说明，均质压力）、generatedBy、approvedBy、revisionDate、revisionNo。
+- **表头**：fgItemId、version、status（draft / active / archived）、batchSizeKg（如 10045）、**lossLitersPerBatch（每批固定损耗。F11 已确认所有产品统一默认 400 L，包括原来写 500 的 Grape / MNectar 和写 “+300” 的 Dragonfruit；admin 仍可按产品修改）**、density（公式计算）、expectedCasesPerBatch = (每批升数 − lossLitersPerBatch) / 12、specs（Brix、酸度范围，维 C，pH，风味说明，均质压力）、generatedBy、approvedBy、revisionDate、revisionNo。
 - **组成 components[]**：
   - itemId、role（ingredient / paper / cap / strip / tray / pallet / wrap / water）
   - percent（配比 %）或 kgPerBatch
@@ -425,6 +459,12 @@ src/
   - 成本 / 箱、成本 / 盒、30% 毛利、40% 零售、USD 价格。
 - **QC 批次单**：按配方生成可打印 PDF（含 Lot #、Batch #、开始 / 结束时间、签字栏），对应 Excel 配方页的打印格式。
 - **版本**：生产单引用具体的配方版本；修改已有生产单引用的配方时自动生成新版本。
+- **配方管理页面（F3：以后会增加新产品）**：
+  - **新产品向导**：第一步建成品物料（名称、编码、规格、每箱盒数、每托箱数、每箱重量、GTIN、FCE / SID）；第二步建配方。
+  - **复制配方**：以已有配方为起点建新产品或新版本。
+  - **编辑时实时计算**：改配比、批量或原料后，立即显示 Brix、酸度、果汁含量、密度、升数、每批预期箱数、成本 / 箱；超出规格范围时标红。
+  - 草稿 → 生效（同一产品同时只有一个生效版本）→ 归档；保留版本历史，可以对比两个版本的差异。
+  - 生效的配方自动用于：生产单计算（6.6.1）、生产计划和原料预估占用（6.6.5）、新订单检查（6.7.3）。
 - **权限**：只有 admin 可见；客户门户默认不显示配方和规格（可按客户打开“显示规格”开关）。
 - **成本常量**（Q-PRD-5）：代工费 2.46、运费 1400/18/75、USD/CAD 汇率 1.32、包材单价等，在系统设置中维护，汇率手动更新。
 
@@ -441,6 +481,8 @@ src/
 | SHIPPING | 出货 | − | BOL 发货过账自动生成 |
 | SAMPLE | 样品 | − | 样品表单 |
 | ADJUSTMENT | 调整 | 按输入正负 | 调整表单 / 盘点审批 |
+| RETURN | 退货入库 | + | 退货登记（6.9.6，F7） |
+| SCRAP | 报废 | − | 退货选“报废”时自动生成；也可以手工报废（必须填原因） |
 
 #### 6.5.2 规则
 
@@ -470,6 +512,10 @@ src/
 
 - **流水查询**：按日期、类型、类别、物料、批号、PO、来源（system / excel）筛选；按类型着色（同 Excel 的条件格式）；导出 Excel。
 - **余额查询**：按客户、类别、物料、批号汇总；显示单位换算（卷 / 托 / 桶）；负数标红；可下钻到流水明细。
+- **原料管理页面（F4）**：原料和包材一页看全：
+  - 三列数量：**实际库存**（流水汇总）、**预估占用**（6.6.5）、**预估可用** = 实际 − 预估占用。预估可用小于 0 的标红，表示缺口。
+  - 可以展开查看该物料的收货记录、领料记录（按生产单），以及占用它的订单。
+  - 页面上直接点“收货”录入进货（扫码可用）。
 
 ### 6.6 生产（替代 `SunberryProduction` + `FP` 表单）
 
@@ -516,6 +562,43 @@ src/
 - 生产详情。
 - 生产汇总：替代 `Production_Summary`，按日期、产品、批号汇总，并生成文本 “Lot Code #… (产品) N cs [日期]”，用于每日邮件。
 
+#### 6.6.5 生产计划与原料预估占用（F3、F5、F6）
+
+**两层扣减**（F5：订单来时虚拟减，生产完成后真实减，要区分）：
+
+| 层 | 什么时候变 | 怎么算 | 是否产生流水 |
+|---|---|---|---|
+| **实际库存** | 收货、生产领料（ISSUE）、出货、退货、调整 | 流水汇总（同 Excel） | 是 |
+| **预估占用**（虚拟扣减） | 订单新建 / 接单 / 修改 / 取消 / 发货，生产过账，配方变更，都会实时重算 | 见下方公式 | **否** |
+| **预估可用** | 随上两者变化 | 实际库存 − 预估占用 | 否 |
+
+**预估占用的计算**（每个客户分别计算，因为原料按客户寄存）：
+1. 每个成品：需生产箱数 = `max(未发订单剩余箱数合计 − 成品实际库存, 0)`。这就是 Excel 里的 Need To Produce。
+2. 按该成品**生效配方**换算：
+   - 批次 = `CEILING(需生产箱数 / 每批预期箱数, 0.5)`。
+   - 原料 kg = 批次 × 每批 kg。
+   - 纸盒 = 箱数 × 12；瓶盖 = 纸盒；吸管条 kg = 纸盒 × 146 / 1,000,000。
+   - 托盘纸 / 托盘 = `ROUNDUP(箱数 / 75)`；缠绕膜按 9.2 的公式。
+3. 每个物料的预估占用 = 所有成品的需求之和。
+4. **生产过账后**：成品实际库存增加 → 需生产箱数减少 → 预估占用自动减少；同时原料按实际领料真实扣减。所以同一批原料不会被扣两次。
+5. 没有生效配方的成品不计算原料占用，在页面上提示“缺少配方”。
+
+**生产计划页面**（F3：配方用来做计划和计算，替代 `Raw Mat Request`）：
+- 输入：选产品 + 计划箱数（可以多行），或者点“按未发订单带出”，自动填入各成品的需生产箱数。
+- 输出（每个产品和合计）：
+  - 批次。
+  - 每种原料 / 包材的需求量、实际库存、其它订单的预估占用、预估可用、**缺口**。
+  - 缺口换算成桶 / 卷 / 托。
+- 可以导出 Excel / PDF；可以把一行计划一键生成生产单草稿。
+- 计划只是试算，不保存为占用。保存的只有订单产生的占用。
+
+**新订单检查**（F6：新订单要检查库存和原料是否足够）：
+- **触发**：客户下单、admin 新建、PDF 导入、修订订单、接单时。
+- **成品检查**：订单每行 vs 成品可用量（实际库存 − 其它未发订单的占用）。结果为“足够”，或“需生产 N 箱”。
+- **原料检查**：需要生产的部分，按配方算原料 / 包材需求，与预估可用（扣除其它订单的占用）比较。结果为“足够”，或“缺 X kg / 桶”。
+- **显示**：订单页面上按行显示绿 / 黄 / 红；接单时汇总提示。**只警告，不阻止**，admin 确认后可以接单。
+- 客户门户：客户下单时看到成品可用量（已有，Q-ROLE-4）；原料检查结果默认只给 admin 看，superadmin 可以为客户开放。
+
 ### 6.7 订单（替代 OVERVIEW + Open_Orders）
 
 #### 6.7.1 订单字段
@@ -553,6 +636,9 @@ stateDiagram-v2
   submitted --> open: admin 接单
   submitted --> rejected: admin 拒绝
   open --> confirmed: 确认提货日期和承运商
+  confirmed --> partially_shipped: 部分 BOL 发货
+  open --> partially_shipped
+  partially_shipped --> shipped: 全部发完 / 按实发关闭
   confirmed --> shipped: BOL 发货过账
   open --> cancelled
   confirmed --> cancelled
@@ -564,7 +650,8 @@ stateDiagram-v2
 #### 6.7.3 规则
 
 - **重复检测**：同一客户的 customerPO 重复时报 409（对应 Excel 的重复值高亮和 VBA 的 “BOL already exists”）。
-- **部分发货**（Q-ORD-4）：一张订单可以拆成多张 BOL；全部发完后变为 shipped，期间显示 “partially shipped”。
+- **部分发货 / 拆单**（Q-ORD-4 + F8）：一张订单可以拆成多张 BOL；全部发完后变为 shipped，期间显示 “partially shipped”。admin 可以“按实发关闭”（短发关闭，必须填原因），剩余箱数不再计入占用。
+- **库存和原料检查**（F6）：见 6.6.5“新订单检查”，结果显示在订单详情和列表（绿 / 黄 / 红图标）。
 - **修改限制**（Q-ORD-3）：接单前客户可以修改或撤销；接单后客户需联系 admin；admin 可以改，但要留痕。
 - **整托**（Q-ORD-9）：没有起订量；非整托只提示，不限制。
 - 订单行不绑定批号，批号在 BOL 上指定。
@@ -580,12 +667,14 @@ stateDiagram-v2
   - 截止日期默认 **今天 + 2 个自然日**（可调，Q-ORD-8）。
   - 按产品显示：库存、全部未发订单量、截止日前需求、今天到截止日之间的需求、可用库存、需生产量。
   - 确认提货日期早于等于截止日的订单行标绿；需求大于库存时标红。
-- **订单详情**：基本信息、订单行、时间线（谁在什么时候改了什么）、关联 BOL、实际发货的批号明细。
+- **订单详情**：基本信息、订单行（含成品 / 原料检查结果）、时间线（谁在什么时候改了什么）、关联 BOL、实际发货的批号明细、退货记录。
 - **提货 / 生产日历**（替代 `ExportCalendarJson` 宏，Q-INT-3）：月 / 周视图显示已确认的提货预约（PO、地址、承运商、箱数）和生产单（产品、批号、箱数），点击跳到详情。
 
 ### 6.8 下单（客户门户）
 
-#### 6.8.1 copack 客户下单
+> F1：只有代工客户，没有下单客户（buyer）。原 6.8.2 “buyer 客户下单”（产品目录、购物车、销售价、销售发票）已整体移除。
+
+#### 6.8.1 代工客户下单
 
 - 填写：Customer PO、SunBerry No.（客户订单号）、收货地址（从客户的地址列表选）、Must Deliver By、备注。
 - 订单行：选产品（只显示该客户的 active 成品）+ 箱数。
@@ -595,17 +684,6 @@ stateDiagram-v2
 - 提交后：状态为 submitted，邮件通知 admin。
 - 客户可以修改或撤销尚未接单（submitted）的订单。
 - **批量下单**（Q-ORD-7 已确认需要）：下载模板 → 上传 Excel（一个 PO 一行，列为产品）→ 逐行校验 → 预览 → 批量提交。
-
-#### 6.8.2 buyer 客户下单
-
-> buyer 客户名单和 Rubicon 自有产品清单由你后期提供（见第 20 节）；开发阶段先用测试数据。
-
-- 产品目录：产品图片、名称、规格、销售价（客户专属价格表），**按箱下单**，无起订量。
-- 购物车 → 选收货地址 → 提交订单。
-- **订单金额** = Σ(箱数 × 客户价格) + 税（按客户税率）；**不算运费**；不做在线支付。
-- 下单后流程与 copack 一致：admin 接单 → 确认 → BOL 发货 → 开销售发票。
-- buyer 买的是 **Rubicon 自有产品**，库存属于 Rubicon（clientId = null），也在本系统管理。
-- 销售发票只在本系统内处理，不同步任何外部系统。
 
 #### 6.8.3 PDF 订单导入（客户邮件发 PDF，admin 上传生成订单）
 
@@ -665,14 +743,14 @@ flowchart LR
 | 预约网址 / 预约说明 | managedreceiving.capstonelogistics.com、至少提前 72 小时预约 | shippingInstructions；新建地址时也写入 shipTo.appointmentUrl | |
 | `CarrierName`、`CarrierContact1/2` | FUZE、Connor McCarthy、connor.mccarthy@coyote.com | carrierId + carrierContact{name, email} | 承运商按名称 / 别名匹配；匹配不上时标黄，承运商可以留空 |
 | Shipper 区块 | RUBICON FOOD PRODUCTS, 180 BRODIE DRIVE… | — | 只做检查：发货方不是 Rubicon 时标黄 |
-| `SKU1–4`、`UPC1–4`、`FlavorDesc*`、`UNSIZE*`、`CSSIZE*`、`CSQTY*`、`PTQTY*` | 见下表 | lines[] | 见第 5 步的产品匹配；**箱数为空或为 0 的行跳过** |
+| `SKU{n}`、`UPC{n}`、`FlavorDesc{n}`、`UNSIZE{n}`、`CSSIZE{n}`、`CSQTY{n}`、`PTQTY{n}`（n = 1、2、3…，**行数不固定**，F22） | 见下表 | lines[] | 系统从 n = 1 开始往后读，直到没有对应字段为止，有几行读几行；见第 5 步的产品匹配；**箱数为空或为 0 的行跳过** |
 | `CaseTotal`、`PalletTotal` | 1500、20 | — | 与各行合计核对，不一致时标黄 |
 | 固定说明 + `Text1` | Ship FIFO only、Do not double stack、Appointments required、Lumper not approved、回传 POD / BOL 到 Shipment.BOL@sunberrylimited.com、McLane 预约罚款说明 | **shippingInstructions**（发货要求） | 带到 BOL 上打印（N20） |
 | `Terms`、Approved by | As agreed、R.K. Sridharan | pdfImport.raw | 只保存原始值 |
 
-> 字段名按样本的实际名称配置在模板里（例如 `SKU1`…`SKU4`）。以后表单改版、字段名变了，admin 在模板页修改映射即可，不用改代码。
+> 字段名按样本的实际名称配置在模板里（规律为 `SKU{n}`）。F22 已确认订单行**不是固定 4 行**：系统按实际行数读取，不限行数。如果其它 PDF 的产品行不是表单字段（例如打印成表格文字），就走文字层兜底，按表头列位置逐行读取。以后表单改版、字段名变了，admin 在模板页修改映射即可，不用改代码。**仍需要 2–3 份不同产品组合的样本来验证（L19）。**
 
-样本的订单行：
+样本（McLane）的订单行：
 
 | SKU | UPC | 产品 | 规格 | 箱数 | 托数 | 结果 |
 |---|---|---|---|---|---|---|
@@ -710,7 +788,9 @@ flowchart LR
 
   第 2 页**不进入 BOL 打印 / 邮件文件包**，只作为原 PDF 的一部分保存。
 
-**6. 订单已存在（同一个 Customer PO 再次下发）**（N18）
+**6. 订单已存在（同一个 Customer PO 再次下发）**（N18 + F21：需要提示 admin 介入）
+
+- 系统识别到修订版或重复 PDF 时，**马上提醒 admin 介入**：仪表盘待办 + 邮件通知（收件人可在设置中配置）。admin 处理（更新 / 丢弃）之前，原订单显示“有待处理的修订”标记，不能对它生成新的 BOL。
 
 真实数据中有这种情况：`ME10150724-01` 先以 Release `11-9462` 下发（各产品 300 / 450 / 300 / 450 箱），后来又以 `12-9506` 下发（750 / 750 箱）。系统按以下规则处理：
 - **订单未发货**（open / confirmed，且没有已发货的 BOL）：草稿变成**“修订”草稿**，逐项显示和现有订单的差异，包括 Release No.、日期、地址、承运商和每个产品的箱数（新增 / 删除 / 数量变化）。admin 点“更新现有订单”后：
@@ -718,7 +798,7 @@ flowchart LR
   - 新 PDF 也作为附件保存，旧附件保留。
   - 订单状态不变。如果已经有草稿 BOL，就标记“需按新订单更新”。
   - 给客户发“订单已更新”邮件。
-- **已经部分或全部发货**：阻止提交，提示“该 PO 已发货，请联系 admin 手工处理”，并给出订单链接。
+- **已经部分或全部发货**：阻止提交，提示“该 PO 已发货，请联系 admin 手工处理”，并给出订单链接；同时通知 admin（F21）。
 - **Release No. 和内容都相同**：提示“重复上传，无变化”，草稿不能提交。
 
 **7. 核对与提交**
@@ -773,6 +853,19 @@ flowchart LR
 - **Pallet No.** 可选填；**Date** 默认带出该批号的生产日期（Q-BOL-5）。
 - **合计**：总箱数；总托盘数；毛重 = `28.33 × 总箱数 + 50 × 总托盘数` lbs（参数可在设置里改）。
 - **产品汇总**：按产品合计箱数（替代 M:N 的 GROUPBY），并与订单行比较，显示差异（多发 / 少发）。
+- **拆单与人工介入**（F8：拆单发货时 admin 需要介入、人工确认，数据不按公式算时系统不能报错）：
+  - **拆单**：从订单生成 BOL 时，admin 可以只选部分产品或部分箱数。订单的剩余量保留，以后再开 BOL。
+  - **手工修改计算值**：每行托盘数、总托盘数、毛重、拆托方式（如一托不是 75 箱、两个产品拼一托）都可以手工改。
+    - 改过的字段标“手工”图标，系统不再自动覆盖。
+    - 必须填写原因，记入审计日志。
+    - 可以一键“恢复公式值”。
+  - **只警告，不报错**：以下情况都只弹出警告，admin 勾选“已确认”后照常保存和发货，确认人和时间写入 BOL 记录：
+    - BOL 和订单数量不一致（多发 / 少发）。
+    - 批号余额不足或会变成负数。
+    - 非整托。
+    - 手工改过的值和公式值不一样。
+    - 一张 BOL 涉及多个订单行。
+  - **发货后订单有剩余**：系统询问 admin 选“保留剩余待发”，或“按实发关闭订单”（需填原因）。
 
 #### 6.9.3 状态
 
@@ -801,20 +894,52 @@ flowchart LR
 - BOL 列表：编号、PO、客户、地址、承运商、状态、箱数、托数、发货日期；Completed 状态用颜色区分（对应 Excel 的 tab 颜色）。
 - BOL 编辑页、打印预览。
 
+#### 6.9.6 退货（F7：发货后可能退回）
+
+- **入口**：BOL 详情或订单详情 → “登记退货”。
+- **填写**：
+  - 退货日期。
+  - 退回的行：产品、批号、箱数（不能超过该 BOL 该批号的已发箱数）。
+  - 原因（损坏 / 拒收 / 多发 / 质量问题 / 其它）、备注、附件（照片、签收单）。
+- **处理方式**（admin 每行选择）：
+  - **退回入库**：生成 RETURN（+）流水，回到原批号，可以再发货。
+  - **报废**：生成 RETURN（+）后立即生成 SCRAP（−）。库存最终不变，但留下完整记录。
+- **对订单的影响**：
+  - 默认不重开订单。
+  - admin 可以勾选“需要补发”：订单剩余量加回退货箱数，状态回到 partially_shipped，可以再开 BOL。
+- **对发票的影响**：代工费按生产箱数计费，退货不影响已开的代工费 / 原料费发票。
+- **编号**：`RT-YYYYMMDD-NN`。
+- **状态**：草稿 → 已过账 → （已作废，生成冲销流水）。
+- **客户可见**：在订单 / BOL 详情中显示退货记录（按权限）。
+- **报表**：退货汇总（按产品、原因、月份）。
+
 ### 6.10 报表（替代各透视表页）
 
 | 报表 | 替代 Excel | 内容 / 计算 | 客户可见 |
 |---|---|---|---|
 | 成品库存 | Inventory Balance、DASHBOARD 第 2–5 行 | 每个成品：Total、Allocated、Today Req、Free Stock = max(Total−Allocated, 0)、Need To Produce = max(Allocated−Total, 0)；Today Req > Total 标红 | copack 本客户 |
-| 物料余额（客户寄存） | Material Balance | 按 类别 / 编码 / 物料 / 单位 汇总 ΣsignedQty；纸盒 /7000 = 卷、/5 = 托、/12 = 可产箱数；Helicap /105000 = 托；浓缩汁 kg/桶规格 = 桶、/4 = 托；负数标红 | copack 本客户（门户开关，默认开） |
+| 物料余额（客户寄存） | Material Balance | 按 类别 / 编码 / 物料 / 单位 汇总 ΣsignedQty；纸盒 /7000 = 卷、/5 = 托、/12 = 可产箱数；Helicap /105000 = 托；浓缩汁 kg/桶规格 = 桶、/4 = 托；负数标红 | copack 本客户（按权限，默认开） |
 | 托盘占用 | Pallet Qty_FG / RM | 成品 ROUNDUP(箱/75)；原料 ROUNDUP(ROUNDUP(kg/每单位kg)/每托单位)；合计 | copack |
 | 生产汇总 | Production_Summary | 日期 × 产品 × 批号 × 箱数；每日文本 | copack |
 | 出货汇总 | Shipping Summary | 日期 × 产品 × 批号 × PO × 箱数；每日文本 “BOL #PO (产品…)” | copack |
-| 原料需求计划 | Raw Mat Request | 输入需求箱数 → 每批箱数 = (每批升数 − 该产品 lossLitersPerBatch)/12 → 批次 = CEILING(需求/每批箱数, 0.5) → 浓缩汁 kg → 桶数 = CEILING(kg/桶规格)；与当前余额比较缺口 | admin |
+| 原料需求计划 | Raw Mat Request | 已升级为“生产计划”页面，见 6.6.5（按配方计算，含预估占用和缺口） | admin |
+| 原料预估占用 | — | 每个物料：实际库存、预估占用、预估可用、缺口；可下钻到占用它的订单（6.6.5） | admin；客户按权限 |
+| 退货汇总 | — | 按产品、原因、月份统计退货箱数和处理方式 | admin；客户按权限 |
 | 损耗分析 | 生产备注 | 按产品 / 月统计纸盒损耗、果汁损耗 | admin |
 | 提货 / 生产日历 | ExportCalendarJson 宏 | 见 6.7.4 | admin；copack 看本客户提货 |
 
-- 所有报表都支持：日期筛选、客户筛选（admin）、导出 Excel / PDF。
+- 所有报表都支持：日期筛选、客户筛选（admin，限其客户范围）、导出 Excel / PDF（需要导出权限）。
+
+#### 6.10.1 数据中心（F9：数据界面要有筛选，能展示和下载数据）
+
+- **数据集**：库存流水、库存余额（含预估占用）、订单、订单行、BOL 明细、生产单、生产领料、退货、发票、发票行、对账结果、审计日志（仅 superadmin）。
+- **操作**：
+  - 选择要显示的列；多条件筛选（日期范围、客户、产品、批号、类型、状态、PO、承运商、关键字…）。
+  - 排序；按任意列分组汇总（合计、计数）。
+  - 表格分页展示；点一行可以跳到对应单据。
+- **下载**：把当前筛选结果导出为 Excel / CSV，最多 10 万行（需要导出权限）。导出操作记入审计日志。
+- **保存视图**：常用的列和筛选可以保存为“我的视图”。superadmin 可以把视图共享给其他用户。
+- **权限**：数据集按模块权限显示；所有数据都受客户范围限制（client 只看本客户，admin 只看其客户范围）。
 
 ### 6.11 仪表盘（登录后首页）
 
@@ -822,8 +947,16 @@ flowchart LR
   - 卡片：今日需求 vs 库存（缺口产品数）、待接单数、待确认提货数、今日待发 BOL、本周产量（箱）、本周出货（箱）、负库存物料数、本周发票状态。
   - 图表：近 30 天生产 / 出货趋势，各产品库存与需求对比。
   - 异常列表：负库存、损耗超阈值、并行期对账差异、导入异常队列。
-- **copack 客户**：我的订单状态分布、各产品 Free Stock、最近 BOL、最近发票、寄存原料低库存提醒（门户开关，默认开）。
-- **buyer 客户**：最近订单、发货状态、未付发票、一键再下单。
+- **copack 客户**：我的订单状态分布、各产品 Free Stock、最近 BOL、最近发票、寄存原料低库存提醒（按权限）。
+- **客户视图**（F23：superadmin 需要看到每个客户的全部数据，如库存结余）：
+  - 后台顶部有“客户切换”下拉框，选中某个客户后，所有后台页面只显示该客户的数据；选“全部客户”恢复。
+  - 客户视图页 `/admin/clients/:id/overview` 把一个客户的数据集中在一页：
+    - 成品库存结余（实际 / 已分配 / 可用 / 需生产）。
+    - 寄存原料结余（实际 / 预估占用 / 预估可用 / 缺口）。
+    - 未完成订单及其检查结果、近期生产、近期 BOL、退货。
+    - 发票及付款状态、对账状态。
+  - 每块数据都可以下钻、导出。
+  - superadmin 始终可用；admin 只能看其客户范围内的客户。
 
 ### 6.12 发票（替代 Invoicing 表单 + `Invoice_*` 页 + Table3）
 
@@ -844,9 +977,8 @@ flowchart LR
 |---|---|---|---|
 | COPACK 代工费 | 期间内 PRODUCTION 流水，按产品 + 批号汇总箱数 | 客户代工费，按客户 + 产品配置并带生效日期（Tomato 3.50，其余 2.70） | `RP{期末YYMMDD}` |
 | RAW_MATERIAL 原料费 | 期间内 ISSUE 流水中 `suppliedBy = rubicon` 的物料，按物料汇总 | 生效的标准价 × (1 + 10%)，保留 2 位小数；标准价由财务每季度维护 | `RP{YYMMDD}-2` |
-| SALES 销售（buyer） | 已发货订单 | 客户价格表 | 版式和编号以你提供的样本为准（N8） |
 
-（6 周仓储发票已确认移除，Q-INV-3。）
+（6 周仓储发票已确认移除，Q-INV-3；buyer 销售发票已确认移除，F1。）
 
 #### 6.12.3 字段与规则
 
@@ -854,7 +986,7 @@ flowchart LR
   - 供应方（Rubicon 名称和地址）、买方（客户账单地址）、联系人。
   - Production Date = 期末；Invoice Date = 期末 + 3 天；Due Date = 开票日 + 30 天。
   - Terms / Delivery Mode / Shipment Status（默认 N/A）。
-- 小计、税（默认 CAD、不收税，按客户配置，Q-INV-4）、合计；金额英文大写（替代 `SpellNumberEDP`，修复 Excel 中的 `#REF!`）。
+- 小计、税（默认 CAD、不收税，按客户配置，Q-INV-4）、合计。**不显示金额英文大写**（F18：Excel 中 `#REF!` 的大写金额、6 周仓储、失效外部链接都不要）。
 - 状态：draft → issued（锁定行项目）→ sent → void。void 的发票保留编号，不复用。不需要第二人审核（Q-INV-6）。
 - 付款状态（Q-INV-7）：只记录 unpaid / paid（手工标记），不做应收账款。
 - **PDF**：版式与 Excel 发票一致；可以合并代工费 + 原料费两张为一个 PDF（与 VBA 导出方式一致）。
@@ -938,13 +1070,18 @@ flowchart LR
 ```
 users
   { email(unique, lowercase), passwordHash, passwordHistory[3], name, role: superadmin|admin|client,
-    clientId?, permissions[], status: active|disabled, mustChangePassword,
+    clientId?, permissionTemplateId?, permissions{ <module>: none|view|edit }, canExport, clientScope: all|[clientId],
+    permVersion, status: active|disabled, mustChangePassword,
     mfa{ enabled, secretEnc, enrolledAt, recoveryCodeHashes[], trustedDevices[{hash, expiresAt}] },
     failedLogins, lockedUntil?, tokenVersion, lastLoginAt }
   idx: email(unique), clientId
 
+permissionTemplates { name, role: admin|client, permissions{ <module>: none|view|edit }, canExport, builtIn, updatedBy }
+
+savedViews       { ownerId, dataset, name, columns[], filters, sort, groupBy?, sharedWith[userId] }
+
 clients
-  { code(unique), name, clientTypes[copack|buyer], status, billingAddress{...}, contacts[{name,email,phone,role}],
+  { code(unique), name, clientType: copack, status, billingAddress{...}, contacts[{name,email,phone,role}],
     currency, copackFee, rmMarkupPct,
     invoiceTerms{invoiceDays, dueDays}, taxConfig{...}, invoiceEmails{to[],cc[]}, dailyEmails{to[],cc[]},
     numbering{bolPrefix, lpoPrefix}, portalSettings{showConsignedMaterials, showProduction, showSpecs},
@@ -961,16 +1098,16 @@ items
   { clientId?, sageCode(unique, 界面显示 Item Code), name, aliases[], type: FG|RM|PKG, category, suppliedBy: client|rubicon,
     productLine?("1L" | "Organic 200ml"), warehouseId?(预留),
     baseUnit, packUnit?, packSizeKg?, unitsPerPallet?, rollSize?,
-    fg?{ size, unitsPerCase, casesPerPallet, caseWeightLb, gtin14, unitUpc?, clientSku?, fce, sid, shortName, language, bolSortOrder, imageFileId? },
+    fg?{ size, unitsPerCase, casesPerPallet, caseWeightLb, gtin14, unitUpc?, clientSku?, fce, sid, shortName, language, bolSortOrder },
     dataStatus: dummy|verified, active }
   idx: sageCode(unique), (clientId,type,active), fg.gtin14, aliases (text)
 
 prices
-  { clientId?, itemId, priceType: copack|rm_standard|sale, price(Decimal128), currency, effectiveFrom, effectiveTo?, label }
+  { clientId?, itemId, priceType: copack|rm_standard, price(Decimal128), currency, effectiveFrom, effectiveTo?, label }
   idx: (itemId, priceType, clientId, effectiveFrom) unique
 
 recipes
-  { fgItemId, version, status, batchSizeKg, lossLitersPerBatch(admin 填写，每个产品不同), expectedCasesPerBatch,
+  { fgItemId, version, status, batchSizeKg, lossLitersPerBatch(默认 400，admin 可改，F11), expectedCasesPerBatch,
     components[{ itemId, role, percent?, kgPerBatch?, brix?, acidity?, countsAsJuice?, fruitType?, unitPrice? }],
     specs{ brixMin, brixMax, acidMin, acidMax, vitC, pH, flavour, homogenizePsi },
     computed{ density, liters, gallons, brix, acidity, juiceContent, costPerCase, ... },
@@ -994,7 +1131,7 @@ inventoryTransactions   // 不可变
   { txnNo, date, movementType, sign, clientId?, itemId,
     itemSnapshot{ sageCode, name, category, unit, suppliedBy },
     packQty?, packSizeKg?, qty, signedQty, unit, lotCode?, customerPO?,
-    ref{ type: productionRun|bol|receipt|sample|adjustment|stockCount|openStock|excelImport, id },
+    ref{ type: productionRun|bol|receipt|sample|adjustment|stockCount|openStock|return|scrap|excelImport, id },
     reversalOf?, reversedBy?, remarks, internalRemarks, reason?(调整必填), recipient?(样品), deliveryNoteNo?, attachments[],
     source: system|excel, sourceWorkbook?(bol1L|prod1L|organic200ml), excelRowHash?, importJobId? }
   idx: (clientId, itemId, date), (itemId, lotCode), (ref.type, ref.id), excelRowHash(unique, sparse), date
@@ -1003,6 +1140,11 @@ inventoryBalances
   { clientId?, itemId, lotCode?, onHand, lastTxnAt }
   idx: (clientId, itemId, lotCode) unique
 
+// 预估占用不存流水；按需实时计算（订单 / 生产 / 配方变化时重算），结果缓存在此集合
+materialReservations
+  { clientId, itemId, reservedQty, unit, breakdown[{ orderId, fgItemId, casesToProduce, qty }], computedAt }
+  idx: (clientId, itemId) unique
+
 orders
   { orderNo, clientId, customerPO, clientOrderNo, releaseHistory[{ releaseNo, at, pdfImportId }],
     customerPODate?, releaseDate?, endCustomer?{ name, locationId, address, contact, email },
@@ -1010,24 +1152,31 @@ orders
     confirmedPickupAt?, confirmedPickupText? (Excel 中有 “8am to 3pm” 这类文本), carrierId?, carrierContact?{ name, email },
     shippingInstructions?,
     status: submitted|open|confirmed|partially_shipped|shipped|cancelled|rejected,
-    lines[{ itemId, cases, unitPrice?(buyer), shippedCases }], totalCases, subtotal?, tax?, total?(buyer), shippedAt?, bolIds[], remarks,
+    lines[{ itemId, cases, shippedCases, returnedCases, check?{ fgStatus: ok|need_production, casesToProduce, materialStatus: ok|short|no_recipe, shortages[{itemId, qty}] } }],
+    totalCases, shippedAt?, bolIds[], returnIds[], remarks, closedShort?{ at, by, reason }, pendingRevisionImportId?,
     source: portal|admin|excel|pdf, attachmentFileIds[](原 PDF，修订时追加), pdfImportIds[], submittedBy, history[{at, by, action, diff}] }
   idx: (clientId, customerPO) unique, (status, mustDeliverBy), confirmedPickupAt
 
 bols
   { bolNo(unique), orderId, clientId, customerPO, clientOrderNo, shipTo{snapshot}, shortLocation,
     mustDeliverBy, sealNo, carrierId, trailerNo, driverName,
-    lines[{ serial, itemId, fce, sid, lotCode, date, palletNo, cases, pallets }],
-    totals{ cases, pallets, grossWeightLb }, summaryByItem[{itemId, cases}],
+    lines[{ serial, itemId, fce, sid, lotCode, date, palletNo, cases, pallets, palletsManual?: bool }],
+    totals{ cases, pallets, grossWeightLb }, manualOverrides[{ field, formulaValue, value, reason, by, at }],
+    acknowledgedWarnings[{ code, message, by, at }], summaryByItem[{itemId, cases}],
     status: draft|shipped|cancelled, shippedAt, transactionIds[], pdfFileId, signedCopyFileId?, source }
 
+returns
+  { returnNo(unique, RT-YYYYMMDD-NN), clientId, bolId, orderId, date,
+    lines[{ itemId, lotCode, cases, disposition: restock|scrap }], reason, remarks, attachments[],
+    reship: bool, status: draft|posted|voided, transactionIds[], postedBy, postedAt }
+
 invoices
-  { lpoNo(unique), clientId, type: COPACK|RAW_MATERIAL|SALES, periodStart, periodEnd, weekNo,
+  { lpoNo(unique), clientId, type: COPACK|RAW_MATERIAL, periodStart, periodEnd, weekNo,
     productionDate, invoiceDate, dueDate, currency,
     lines[{ itemId?, description, lotCode?, qty, unit, unitPrice, amount }],
-    subtotal, tax[{name, rate, amount}], total, amountInWords,
+    subtotal, tax[{name, rate, amount}], total,
     status: draft|issued|sent|void, paymentStatus: unpaid|paid, paidAt?, voidReason?, pdfFileId, emailedAt, emailedTo[], remarks,
-    sourceTxnIds[] | sourceRunIds[] | sourceOrderIds[] }
+    sourceTxnIds[] | sourceRunIds[] }
   idx: (clientId, type, periodStart, periodEnd)
 
 stockCounts
@@ -1048,7 +1197,7 @@ pdfOrderTemplates
     clientDetect[{ keywords[], clientId }],
     formFields{ customerPO, clientOrderNo, customerPODate, releaseDate, requestedPickupDate, mustDeliverBy,
                 carrierName, carrierContact[], buyerBlock[], deliverToBlock[], notes[], caseTotal, palletTotal: <AcroForm 字段名> },
-    formLines{ count, sku: "SKU{n}", upc: "UPC{n}", desc, unitSize, caseSize, cases: "CSQTY{n}", pallets: "PTQTY{n}" },
+    formLines{ pattern: "{field}{n}", startAt: 1, maxRows: null(不限，读到没有字段为止), sku: "SKU{n}", upc: "UPC{n}", desc, unitSize, caseSize, cases: "CSQTY{n}", pallets: "PTQTY{n}" },
     textFallback{ field: { method: label|regex, label?, regex?, page? } },
     proForma{ detectKeywords[], checkQty: bool, checkWeightTolerancePct: 5 },
     sampleFileId?, updatedBy }
@@ -1063,7 +1212,7 @@ pdfImports
 
 moduleModes      { module: inventory|orders|bols|production|invoices, mode: excel|system, switchedAt, switchedBy }
 periodLocks      { month("2027-01"), lockedAt, lockedBy }
-counters         { key("BOL:SB:20260825" | "LOT:SEQ" | "LPO:SB:261212"), seq }
+counters         { key("BOL:SB:20260825" | "LOT:SEQ" | "LPO:SB:261212" | "RT:20261220"), seq }
 settings         { key, value }
 auditLogs        { at, userId, role, clientId?, module, action, entityId, diff, ip, userAgent }   // TTL 2 年
 contactMessages  { name, company, email, phone, message, intent, status, createdAt }
@@ -1088,7 +1237,7 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | 批号复用 | — | `01/24/R01-303` 在 Excel 里用了多天 | 同一成品同一个月沿用同一个批号，新月份或新配方版本才生成新号（N9） | — |
 | 代工费 LPO | `{lpoPrefix}YYMMDD` | `RP261212` | 期末日期 | 唯一索引 |
 | 原料费 LPO | `{lpoPrefix}YYMMDD-2` | `RP261212-2` | 同上 | |
-| 销售发票（buyer） | 默认 `INV-YYYY-NNNNN`，以你提供的样本为准（N8） | — | 全局递增 | 唯一索引 |
+| 退货单号 | `RT-YYYYMMDD-NN` | `RT-20261220-01` | 按日期，每天从 01 开始（F7） | 原子计数器 |
 | 订单内部号 | `SO-YYYY-NNNNN` | — | 系统内部用 | |
 | 生产单号 | `PR-YYYYMMDD-NN` | — | 系统内部用 | |
 | 盘点单号 | `SC-YYYYMMDD-NN` | — | 系统内部用 | |
@@ -1143,7 +1292,7 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | 果汁含量 | `Σ (计入果汁的原料Brix贡献) / 100% 果汁Brix(按果汁类型)` |
 | 密度 | `Brix / (258.6 − (Brix / 258.2) × 227.1) + 1` |
 | 升数 | `总kg / 密度`；加仑 = 升 / 3.78 |
-| 预期箱数 / 每批箱数 | `(升 − lossLitersPerBatch) / 12`（生产计算和原料需求计划统一用该产品的损耗值；Excel 原来分别用 400 和 500） |
+| 预期箱数 / 每批箱数 | `(升 − lossLitersPerBatch) / 12`（生产计算和原料需求计划统一用该产品的损耗值，**默认统一 400 L**，F11；Excel 原来分别用 400 和 500） |
 | 规格 | Brix `ROUND(Q30,1) ± 0.2`；酸度 `ROUND(S30,2) ± 0.02` |
 | 果汁成本 / 箱 | `Σ(单价 × kg / 升数 × 12)` + 3% 损耗 |
 | 包材成本 / 箱 | 纸盒 0.14×12 + 瓶盖 0.025×12 + 箱 0.38 + 托盘 15/75，再加 3% 损耗 |
@@ -1165,6 +1314,10 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | 截止日前需求 | `SUMIF(confirmedDate ≤ dueDate)`（默认 dueDate = 今天 + 2） |
 | Free Stock | `max(onHand − allocated, 0)` |
 | Need To Produce | `max(allocated − onHand, 0)` |
+| 原料预估占用（F5） | 对每个成品：`batches = CEILING(NeedToProduce / expectedCasesPerBatch, 0.5)`；原料 = `batches × kgPerBatch`；纸盒 = 箱 × 12；瓶盖 = 纸盒；吸管条 = 纸盒 × 146e-6；托盘纸 / 托盘 = `ROUNDUP(箱 / 75)`；按物料求和 |
+| 原料预估可用 | `onHand − reserved`；< 0 即为缺口 |
+| 新订单检查（F6） | 成品：`本单行箱数 ≤ onHand − 其它订单 allocated`；原料：本单需生产部分换算的原料 ≤ 预估可用（不含本单） |
+| 手工覆盖（F8） | 托数 / 毛重等计算值可手工改，保存原公式值和原因；报表用手工值 |
 
 ### 9.5 发票
 
@@ -1173,7 +1326,6 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | 代工费行 | `Σ PRODUCTION 箱数(产品, 批号) × 单价` |
 | 原料费单价 | `ROUND((1 + 10%) × 标准价, 2)` |
 | 原料费行 | `ROUND(消耗量, 2) × 单价` |
-| 销售发票（buyer） | `Σ 发货箱数 × 客户价格 + 税`（不含运费） |
 | 日期 | 开票日 = 期末 + 3；到期 = 开票日 + 30 |
 | 周数 | `WEEKNUM(start, 2)`（周一为一周开始） |
 
@@ -1184,24 +1336,27 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | 模块 | 接口 |
 |---|---|
 | auth | `POST login`（第一步：密码）、`POST login/mfa`（第二步：动态码或恢复码）、`POST mfa/enroll`（返回二维码）、`POST mfa/verify-enroll`、`POST mfa/recovery-codes/regenerate`、`POST refresh`、`POST logout`、`POST forgot-password`、`POST reset-password`、`POST change-password`、`GET me` |
-| users | `GET/POST /users`、`GET/PATCH /users/:id`、`POST /users/:id/disable`、`POST /users/:id/reset-password`、`POST /users/:id/reset-mfa` |
-| clients | CRUD；`GET /clients/:id/summary` |
+| users | `GET/POST /users`、`GET/PATCH /users/:id`、`POST /users/:id/disable`、`POST /users/:id/reset-password`、`POST /users/:id/reset-mfa`；`GET/PUT /users/:id/permissions`（superadmin） |
+| permission-templates | CRUD（superadmin）；`POST /permission-templates/:id/apply`（批量应用到用户） |
+| clients | CRUD；`GET /clients/:id/summary`；`GET /clients/:id/overview`（客户视图，F23） |
 | ship-to | CRUD（`?clientId`） |
 | carriers | CRUD |
 | items | CRUD；`GET /items/lookup?code=`（按编码、GTIN、别名定位，扫码用） |
 | prices | CRUD；`GET /prices/effective?itemId&type&date` |
-| recipes | CRUD；`POST /recipes/:id/versions`；`POST /recipes/:id/calculate`；`GET /recipes/:id/batch-sheet.pdf` |
+| recipes | CRUD；`POST /recipes/:id/versions`；`POST /recipes/:id/copy`；`POST /recipes/:id/activate`；`POST /recipes/:id/calculate`；`GET /recipes/:id/compare?with=`；`GET /recipes/:id/batch-sheet.pdf`；`POST /products/wizard`（新产品 + 配方） |
+| planning | `POST /planning/calculate`（产品 + 箱数 → 原料需求、占用、缺口）；`GET /planning/from-open-orders`；`GET /planning/reservations?clientId`；`POST /planning/order-check`（订单行检查） |
 | lots | `GET /lots?itemId`（含余额）；`POST /lots/next`（预生成批号） |
 | inventory | `GET /inventory/transactions`；`POST /inventory/transactions`（RECEIVING / SAMPLE / ADJUSTMENT / OPEN_STOCK，带 `confirmWarnings`）；`POST /inventory/transactions/:id/reverse`；`GET /inventory/balances`；`POST /inventory/precheck` |
 | production | CRUD；`POST /production-runs/preview`；`POST /production-runs/:id/post`；`POST /production-runs/:id/void` |
-| orders | CRUD；`POST /orders/:id/accept`、`reject`、`confirm`、`cancel`；`GET /orders/open-board?dueDate=`；`POST /orders/import`（批量下单） |
+| orders | CRUD；`POST /orders/:id/accept`、`reject`、`confirm`、`cancel`、`close-short`；`GET /orders/:id/check`；`GET /orders/open-board?dueDate=`；`POST /orders/import`（批量下单） |
 | pdf-imports | `POST /pdf-imports`（上传一个或多个 PDF → 解析 → 返回草稿，草稿类型为新订单 / 修订 / 重复）；`GET /pdf-imports`；`GET/PATCH /pdf-imports/:id`（编辑草稿）；`POST /pdf-imports/:id/submit`（新订单：生成订单；修订：更新现有订单）；`POST /pdf-imports/:id/discard`；`POST /pdf-imports/:id/ship-to`（用 PDF 地址新建收货地址） |
 | pdf-templates | CRUD；`POST /pdf-templates/:id/test`（上传样本，返回逐字段抽取结果） |
-| bols | `POST /bols/from-order/:orderId`；CRUD；`POST /bols/:id/split`（自动拆托）；`GET /bols/:id/lot-suggestions`；`POST /bols/:id/ship`；`POST /bols/:id/cancel`；`GET /bols/:id/pdf`；`POST /bols/:id/signed-copy` |
-| reports | `GET /reports/fg-inventory`、`material-balance`、`pallets`、`production-summary`、`shipping-summary`、`rm-request`、`loss-analysis`；每个支持 `?format=xlsx|pdf` |
+| bols | `POST /bols/from-order/:orderId`（可选部分产品 / 箱数，拆单）；CRUD；`POST /bols/:id/split`（自动拆托）；`POST /bols/:id/override`（手工改值 + 原因）、`POST /bols/:id/reset-override`；`GET /bols/:id/lot-suggestions`；`POST /bols/:id/ship`（带 `acknowledgedWarnings`）；`POST /bols/:id/cancel`；`GET /bols/:id/pdf`；`POST /bols/:id/signed-copy` |
+| returns | CRUD；`POST /returns/:id/post`；`POST /returns/:id/void`（F7） |
+| reports | `GET /reports/fg-inventory`、`material-balance`、`material-reservations`、`pallets`、`production-summary`、`shipping-summary`、`returns-summary`、`loss-analysis`；每个支持 `?format=xlsx|pdf` |
+| data-explorer | `GET /data/datasets`（可用数据集和列，按权限）；`POST /data/query`（列、筛选、排序、分组、分页）；`POST /data/export`（xlsx / csv）；`GET/POST/PATCH/DELETE /data/views`（F9） |
 | calendar | `GET /calendar?from&to`（提货预约 + 生产单） |
 | invoices | `POST /invoices/generate`（预览 + 冲突警告）；CRUD；`POST /invoices/:id/issue`、`void`、`email`、`mark-paid`；`GET /invoices/:id/pdf`；`GET /invoices/log` |
-| catalog（buyer） | `GET /catalog`（产品 + 本客户价格）；订单走 `orders` 接口 |
 | stock-counts | CRUD；`POST /stock-counts/:id/start`；`POST /stock-counts/:id/scan`；`POST /stock-counts/:id/import`；`POST /stock-counts/:id/recount`；`POST /stock-counts/:id/approve` |
 | imports | `GET /imports/templates/:type`；`POST /imports/template`（dry-run / commit）；`POST /imports/excel-sync`（支持 API Key）；`GET /imports/jobs`；`GET /imports/jobs/:id`；`GET/PATCH /imports/exceptions` |
 | settings | `GET/PATCH /settings`；`GET/PATCH /module-modes`；`GET/POST /period-locks` |
@@ -1238,43 +1393,46 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | 路由 | 页面 |
 |---|---|
 | `/admin` | 仪表盘 |
-| `/admin/orders`、`/admin/orders/new`、`/admin/orders/:id` | 订单 |
+| `/admin/clients/:id/overview` | 客户视图（F23；顶部“客户切换”下拉框对所有页面生效） |
+| `/admin/orders`、`/admin/orders/new`、`/admin/orders/:id` | 订单（含成品 / 原料检查） |
 | `/admin/open-orders` | Open Orders 看板 |
 | `/admin/orders/pdf-import`、`/admin/orders/pdf-import/:id` | PDF 订单导入（上传、左右对照核对、提交）、导入记录 |
 | `/admin/master/pdf-templates`、`/admin/master/pdf-templates/:id` | 客户 PDF 模板维护 + 测试 |
-| `/admin/bols`、`/admin/bols/:id` | BOL 列表 / 编辑 / 打印 |
+| `/admin/bols`、`/admin/bols/:id` | BOL 列表 / 编辑（拆单、手工改值）/ 打印 |
+| `/admin/returns`、`/admin/returns/new`、`/admin/returns/:id` | 退货（F7） |
 | `/admin/production`、`/admin/production/new`、`/admin/production/:id` | 生产 |
-| `/admin/inventory/transactions`、`/admin/inventory/balances` | 库存 |
+| `/admin/planning` | 生产计划（按配方计算原料需求、预估占用、缺口，F3 / F5） |
+| `/admin/inventory/transactions`、`/admin/inventory/balances`、`/admin/inventory/materials` | 库存；原料管理（实际 / 预估占用 / 预估可用，F4） |
 | `/admin/inventory/receiving`、`/sample`、`/adjustment`、`/open-stock` | 库存表单 |
 | `/admin/stock-counts`、`/admin/stock-counts/:id`、`/admin/stock-counts/:id/scan` | 盘点 |
 | `/admin/reports/*` | 各报表 |
+| `/admin/data`、`/admin/data/:dataset` | 数据中心（筛选、展示、下载、保存视图，F9） |
 | `/admin/invoices`、`/admin/invoices/generate`、`/admin/invoices/:id`、`/admin/invoices/log` | 发票 |
 | `/admin/calendar` | 提货 / 生产日历 |
 | `/admin/daily-emails` | 每日邮件草稿（确认后发送） |
-| `/admin/master/clients`、`ship-to`、`carriers`、`items`、`prices`、`recipes`、`recipes/:id` | 主数据 |
+| `/admin/master/clients`、`ship-to`、`carriers`、`items`、`prices`、`recipes`、`recipes/:id`、`products/new` | 主数据；配方管理 + 新产品向导（F3） |
 | `/admin/data-sync`、`/admin/data-sync/:jobId`、`/admin/data-sync/exceptions` | Excel 同步 |
 | `/admin/imports` | 模板导入 |
-| `/admin/users` | 用户（含重置密码 / MFA） |
+| `/admin/users`、`/admin/users/:id/permissions`、`/admin/permission-templates` | 用户（含重置密码 / MFA）；权限配置和模板（superadmin，F2） |
 | `/admin/website`、`/admin/messages` | 公开首页内容编辑（CMS）、联系表单留言 |
 | `/admin/settings`、`/admin/settings/modules`、`/admin/settings/period-locks`、`/admin/audit`、`/admin/backups` | 系统（superadmin） |
 | `/admin/profile` | 个人资料（改密码、重新生成恢复码） |
 
-### 11.3 客户门户 `/portal`（client）
+### 11.3 客户门户 `/portal`（代工客户；每个页面是否显示由该用户的权限决定）
 
-| 路由 | copack | buyer |
-|---|---|---|
-| `/portal` 仪表盘 | ✔ | ✔ |
-| `/portal/orders/new` 下单 | ✔ PO 式下单 | — |
-| `/portal/catalog`、`/portal/cart` | — | ✔ |
-| `/portal/orders`、`/portal/orders/:id` | ✔ | ✔ |
-| `/portal/bols` | ✔ | 发货状态（在订单详情中） |
-| `/portal/inventory` 成品库存 | ✔ | — |
-| `/portal/materials` 寄存原料 | ✔（客户开关，默认开） | — |
-| `/portal/production` 生产记录 | ✔（客户开关，默认开） | — |
-| `/portal/calendar` 提货日历 | ✔ | — |
-| `/portal/reports` | ✔ | — |
-| `/portal/invoices` | ✔ | ✔ |
-| `/portal/profile` | ✔ | ✔ |
+| 路由 | 页面 |
+|---|---|
+| `/portal` | 仪表盘 |
+| `/portal/orders/new` | PO 式下单（含批量下单） |
+| `/portal/orders`、`/portal/orders/:id` | 我的订单（含退货记录） |
+| `/portal/bols` | BOL（下载 PDF） |
+| `/portal/inventory` | 成品库存 |
+| `/portal/materials` | 寄存原料（按权限，可含预估占用） |
+| `/portal/production` | 生产记录（按权限） |
+| `/portal/calendar` | 提货日历 |
+| `/portal/reports`、`/portal/data` | 报表；数据中心（本客户数据，按权限） |
+| `/portal/invoices` | 发票 |
+| `/portal/profile` | 个人资料 |
 
 ---
 
@@ -1409,15 +1567,15 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | 阶段 | 内容 | 交付物 | 验收标准 |
 |---|---|---|---|
 | **0 ✅** | Excel 逻辑解析 | `excel-logic-spec.md` | 已完成 |
-| **1 基础** | 后端脚手架（NestJS、配置、日志、Swagger、健康检查、CI、Docker）；前端基础（Element Plus、i18n 英文、三套布局、axios、路由守卫）；认证 + **全员 MFA** + 权限、用户管理、种子 superadmin；公开首页 + CMS + 联系表单；腾讯云 staging 环境 + Atlas + COS + 每晚备份 | 可登录的空壳系统 + 公开首页 | 三种角色登录（含 Microsoft Authenticator 绑定）后进入各自布局；越权访问返回 403 / 404；忘记密码邮件可用；首页内容可在后台编辑并发布；备份文件出现在 COS |
+| **1 基础** | 后端脚手架（NestJS、配置、日志、Swagger、健康检查、CI、Docker）；前端基础（Element Plus、i18n 英文、三套布局、axios、路由守卫）；认证 + **全员 MFA**、用户管理、**按用户配置权限（模块 无 / 查看 / 编辑、导出、客户范围、模板，F2）**、种子 superadmin；公开首页 + CMS + 联系表单；腾讯云 staging 环境 + Atlas + COS + 每晚备份 | 可登录的空壳系统 + 公开首页 | 三种角色登录（含 Microsoft Authenticator 绑定）后进入各自布局；越权访问返回 403 / 404；**superadmin 修改某用户权限后，该用户下一次请求立即按新权限生效**；admin 设了客户范围后看不到范围外客户；忘记密码邮件可用；首页内容可在后台编辑并发布；备份文件出现在 COS |
 | **2 主数据 + 同步** | 客户、地址、承运商、物料、价格、配方 CRUD；导入模板 + dummy 数据；**每日 Excel 同步（3 个工作簿，Organic 复用 1L 生产映射）**（期初设置阶段 + 手工期初表单 / 模板、同步开始日 T0、上传页 + 同步小工具 + 导入报告 + 异常队列 + 对账） | 主数据管理；数据同步页面 | 导入两次结果一致（幂等）；手工期初录入后与 Excel 对账为 0；之后每日对账差异为 0 |
-| **3 库存** | 流水与余额（事务）、收货 / 期初 / 调整 / 样品表单、冲销、负库存警告、月结锁账、流水和余额查询 | 库存模块 | 并发写入时余额正确；冲销后余额恢复；负库存弹出警告；锁账月份不能录入 |
-| **4 生产** | 生产单向导（计算预览、过账、作废、附件）、批号生成、空白 QC 批次单 PDF、配方计算（每批损耗按产品）与成本 | 生产模块 | 用 Excel 历史生产记录回放：批次、损耗、建议用量与 Excel 一致 |
-| **5 订单 + BOL** | 订单（admin）、Open Orders 看板、copack 门户下单（含批量下单）、**PDF 订单导入（模板维护 + 解析 + 自动匹配 + 对照核对提交）**、接单 / 确认流程、BOL（拆托、FIFO 批号建议、PDF、发货过账、签字版上传）、通知邮件 | 订单到出货全流程 | 用 3 张真实 BOL 对比：托数、毛重、PDF 版式一致；发货后库存正确扣减；**用样本 PDF（12-9506 / ME10150724-01）导入**：表单字段全部读对，Passion 750 + Dragon 750 自动匹配，DeliverBy 补全为次年 1/4，Pro Forma 核对通过；再导入一份修订版，确认能正确显示差异并更新订单 |
-| **6 报表 + 仪表盘** | 第 6.10 节全部报表；三类仪表盘；提货 / 生产日历；每日出货 / 生产邮件草稿 | 报表中心 | 各报表数字与 Excel 对应页面一致 |
+| **3 库存** | 流水与余额（事务）、收货 / 期初 / 调整 / 样品 / 报废表单、冲销、负库存警告、月结锁账、流水和余额查询、原料管理页（实际库存部分） | 库存模块 | 并发写入时余额正确；冲销后余额恢复；负库存弹出警告；锁账月份不能录入 |
+| **4 生产 + 配方 + 计划** | 生产单向导（计算预览、过账、作废、附件）、批号生成、空白 QC 批次单 PDF；**配方管理 + 新产品向导 + 复制 / 版本对比**（F3）；配方计算（每批损耗默认 400 L）与成本；**生产计划页**（F3）；**原料预估占用**（F5） | 生产 / 配方 / 计划模块 | 用 Excel 历史生产记录回放：批次、损耗、建议用量与 Excel 一致；新建一个测试产品 + 配方后，可以直接用于生产单和计划；有未发订单时预估占用正确，生产过账后占用自动减少、实际库存按领料扣减，两者不重复 |
+| **5 订单 + BOL + 退货** | 订单（admin）、Open Orders 看板、代工客户门户下单（含批量下单）、**新订单成品 / 原料检查**（F6）、**PDF 订单导入（模板维护 + 解析 + 自动匹配 + 对照核对提交；行数不固定；修订时提醒 admin）**、接单 / 确认流程、BOL（拆托、FIFO 批号建议、**拆单、手工改值 + 原因、警告确认**（F8）、PDF、发货过账、签字版上传、按实发关闭）、**退货**（F7）、通知邮件 | 订单到出货全流程 | 用 3 张真实 BOL 对比：托数、毛重、PDF 版式一致；发货后库存正确扣减；**用样本 PDF（12-9506 / ME10150724-01）导入**：表单字段全部读对，Passion 750 + Dragon 750 自动匹配，DeliverBy 补全为次年 1/4，Pro Forma 核对通过；再导入一份修订版，确认能正确显示差异、提醒 admin 并更新订单；一张订单拆 2 张 BOL 发完；手改托数后发货不报错；退货入库 / 报废后库存正确 |
+| **6 报表 + 仪表盘 + 数据中心** | 第 6.10 节全部报表；**数据中心**（F9）；仪表盘；**客户视图 + 客户切换**（F23）；提货 / 生产日历；每日出货 / 生产邮件草稿 | 报表中心、数据中心 | 各报表数字与 Excel 对应页面一致；数据中心任意筛选后导出的行数和页面一致；客户视图数字与各模块一致 |
 | **7 发票** | 代工费 / 原料费发票、开票前同步和对账检查、PDF、邮件、发票日志、付款状态标记 | 发票模块（**并行期第一天就正式使用**） | 在 staging 用最近 4 周 Excel 数据（仅测试用）生成发票，金额与 Excel 发票一致（误差 ≤ 0.01）后才上线 |
 | **8 盘点** | 盘点单（明盘）、扫码枪 / 摄像头 / 导入、差异审核、审批生成调整 | 盘点模块 | 用真实扫码枪和手机、真实条码测试；审批后余额等于实盘数 |
-| **9 buyer 门户** | 产品目录（图片 + 客户价格）、购物车按箱下单、订单金额和税、销售发票 | buyer 门户 | 用你提供的 buyer 名单和产品清单（或 dummy 数据）走通 下单 → 发货 → 开票 |
+| ~~**9 buyer 门户**~~ | **已移除**（F1：没有下单客户） | — | — |
 | **10 上线** | 生产环境部署、域名 + SSL + 邮件域名验证、staging UAT、确定 T0 并开始并行期、按模块切换、培训、中英文图文操作手册 | 上线 | 满足 15.3 的切换条件 |
 
 ---
@@ -1451,7 +1609,7 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 |---|---|---|
 | code* | 客户简码 | `SB` |
 | name* | 全称 | `Sunberry Limited, LLC` |
-| clientType* | `copack` / `buyer` / `both` | `copack` |
+| clientType* | 固定 `copack`（F1） | `copack` |
 | billingAddress* | 账单地址 | `P.O.Box 426, Brighton MI 48116` |
 | currency* | `CAD` / `USD` | `CAD` |
 | contactName / contactEmail / contactPhone | 主联系人 | `Sree Sridharan` / … / `+1 248 982 2476` |
@@ -1471,15 +1629,15 @@ clientCode*、locationNo、name*、fullAddress*、city*、state*、postalCode、
 
 ### 18.3 Items
 
-clientCode（Rubicon 自有 / 共用物料留空）、itemCode（原 Sage Code）*、name*、aliases（`;` 分隔）、type*（FG / RM / PKG）、category*、suppliedBy*（client / rubicon）、productLine（`1L` / `Organic 200ml`）、unit*（Case / Kg / Piece）、packUnit（Drum / Pail）、packSizeKg、unitsPerPallet、rollSize；成品另填：size*、unitsPerCase*、casesPerPallet*、caseWeightLb*、gtin14、unitUpc、clientSku、fce、sid、shortName*、language、imageFile（buyer 产品图）
+clientCode（Rubicon 自有 / 共用物料留空）、itemCode（原 Sage Code）*、name*、aliases（`;` 分隔）、type*（FG / RM / PKG）、category*、suppliedBy*（client / rubicon）、productLine（`1L` / `Organic 200ml`）、unit*（Case / Kg / Piece）、packUnit（Drum / Pail）、packSizeKg、unitsPerPallet、rollSize；成品另填：size*、unitsPerCase*、casesPerPallet*、caseWeightLb*、gtin14、unitUpc、clientSku、fce、sid、shortName*、language
 
 ### 18.4 Prices
 
-clientCode、itemCode*、priceType*（copack / rm_standard / sale）、price*、currency*、effectiveFrom*、effectiveTo、label
+clientCode、itemCode*、priceType*（copack / rm_standard）、price*、currency*、effectiveFrom*、effectiveTo、label
 
 ### 18.5 Recipes（一行一个组成项）
 
-fgItemCode*、version*、batchSizeKg*、**lossLitersPerBatch***、componentItemCode*、role*、percent / kgPerBatch、brix、acidity、countsAsJuice（Y / N）、fruitType、unitPrice、brixMin、brixMax、acidMin、acidMax、vitC、pH
+fgItemCode*、version*、batchSizeKg*、lossLitersPerBatch（默认 400）、componentItemCode*、role*、percent / kgPerBatch、brix、acidity、countsAsJuice（Y / N）、fruitType、unitPrice、brixMin、brixMax、acidMin、acidMax、vitC、pH
 
 ### 18.6 Carriers
 
@@ -1487,7 +1645,7 @@ name*、aliases、contactName、phone、email
 
 ### 18.7 Users
 
-email*、name*、clientCode*、phone
+email*、name*、role*（admin / client）、clientCode（client 必填）、permissionTemplate（默认按角色）、clientScope（admin：`ALL` 或客户简码，`;` 分隔）、phone
 
 ### 18.8 OpeningBalances（T0 期初库存，由 admin 手工准备后上传，或在表单里逐条录入）
 
@@ -1504,11 +1662,11 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 ### A. 角色与权限
 | 编号 | 决定 |
 |---|---|
-| Q-ROLE-1 | 第一期所有 admin 权限相同；预留 permissions |
+| Q-ROLE-1 | ~~所有 admin 权限相同~~ → **F2：superadmin 按用户配置 admin 和客户的权限** |
 | Q-ROLE-2 | 客户不能维护收货地址，只能选；新地址由 admin 添加 |
-| Q-ROLE-3 | 客户默认看不到配方 / 规格（门户开关默认关） |
+| Q-ROLE-3 | 客户默认看不到配方 / 规格（默认权限关，superadmin 可按用户开放，F2） |
 | Q-ROLE-4 | 下单时显示 Free Stock |
-| Q-ROLE-5 | 代工客户能看寄存原料余额和生产记录（门户开关默认开） |
+| Q-ROLE-5 | 代工客户能看寄存原料余额和生产记录（默认权限开，superadmin 可按用户关闭，F2） |
 | Q-ROLE-6 | 一个客户可有多个账号，由 admin 创建，不设客户主账号 |
 
 ### B. 公开首页
@@ -1524,10 +1682,10 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 ### C. 主数据
 | 编号 | 决定 |
 |---|---|
-| Q-DATA-1 | GTIN 疑似错误先标记；到时提醒你提供正确清单 |
-| Q-DATA-2 | 先用生产工作簿的产品名做 dummy data，后期你给清单更新 |
+| Q-DATA-1 | GTIN 疑似错误先标记；**F10：客户会提供所有产品的固定清单** |
+| Q-DATA-2 | 先用生产工作簿的产品名做 dummy data；**F13：正式名称统一用 “100% Mango Juice” 写法** |
 | Q-DATA-3 | 规格按产品配置，默认值来自 Excel，先做 dummy data |
-| Q-DATA-4 | Rubicon 自有产品清单由你提供，先做 dummy data |
+| Q-DATA-4 | ~~Rubicon 自有产品清单由你提供~~ → **F1 已移除** |
 | Q-DATA-5 | 目前只有一个仓库，有变化时提醒 |
 
 ### D. 库存
@@ -1545,7 +1703,7 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 | Q-PRD-1 | 允许一天多单；班次、产线可选 |
 | Q-PRD-2 | admin 次日录入，支持补录 |
 | Q-PRD-3 | 损耗警告阈值 5% |
-| Q-PRD-4 | 每批损耗每个产品不同，由 admin 在配方里填写；生产和原料计划统一使用 |
+| Q-PRD-4 | 每批损耗由 admin 在配方里填写；生产和原料计划统一使用；**F11：所有产品默认统一 400 L** |
 | Q-PRD-5 | 成本常量由系统维护，汇率手动维护 |
 | Q-PRD-6 | 第一期只打印空白 QC 批次单 |
 | Q-PRD-7 | 支持上传 Production transfer sheet 附件 |
@@ -1556,7 +1714,7 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 | Q-ORD-1 | 客户订单号必填，不校验格式 |
 | Q-ORD-2 | 客户下单需 Rubicon 审核 |
 | Q-ORD-3 | 接单前客户可改可撤销；接单后联系 admin |
-| Q-ORD-4 | 一张订单可分多张 BOL 发货 |
+| Q-ORD-4 | 一张订单可分多张 BOL 发货；**F8：拆单时 admin 介入确认，可手工改值，系统只警告不报错** |
 | Q-ORD-5 | 提货预约由 admin 录入，支持日期 + 时间段文本 |
 | Q-ORD-6 | Customer PO 取消字符限制，只要求非空且不重复 |
 | Q-ORD-7 | 需要批量下单 |
@@ -1598,15 +1756,10 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 | Q-CNT-7 | 每日抽盘和每月全盘都支持 |
 | Q-CNT-8 | 盘点期间不冻结出入库，按日期截点计算 |
 
-### J. 买家客户
+### J. 买家客户（**F1：已整体移除，没有下单客户**）
 | 编号 | 决定 |
 |---|---|
-| Q-BUY-1 | buyer 名单由你提供（到时提醒） |
-| Q-BUY-2 | 客户专属价格表 + 税；不算运费 |
-| Q-BUY-3 | Rubicon 自有产品库存也在本系统管理，数据由你提供 |
-| Q-BUY-4 | 销售发票只在本系统内处理，不同步外部系统 |
-| Q-BUY-5 | 不做在线支付 |
-| Q-BUY-6 | 需要产品图，按箱下单 |
+| Q-BUY-1 ~ Q-BUY-6 | ~~buyer 名单、专属价格表、自有产品库存、销售发票、在线支付、产品图~~ → 全部不做 |
 
 ### K. 同步与上线
 | 编号 | 决定 |
@@ -1663,23 +1816,22 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 | L1 | 初始 superadmin 名单（**至少 2 人**，用于 MFA 互相重置） | Q-SEC-2 | 阶段 1 开始前 | 姓名 + 邮箱 |
 | L2 | Logo、品牌色、首页图片和文案 | Q-WEB-4 | 阶段 1 | 图片文件 + 文字 |
 | L3 | **Organic 200ml 产品清单**（产品名、Item Code、每箱盒数、每托箱数、每箱重量、GTIN、FCE / SID，以及 200ml 专用的原料和包材） | Q-GEN-1 | 阶段 2 开始前 | 模板 18.3 Items（productLine = `Organic 200ml`） |
-| L4 | 正式产品名称和规格清单（每箱盒数、每托箱数、每箱重量、200ml 规格） | Q-DATA-2、Q-DATA-3 | 阶段 2 开始前 | 模板 18.3 Items |
-| L5 | GTIN 核对清单（Pineapple / Cranberry 等疑似错误） | Q-DATA-1 | 阶段 2 开始前 | 模板 18.3 的 gtin14 列 |
-| L6 | 各产品每批损耗（L），以及 Dragonfruit 配方页 “+300” 是否写错 | Q-PRD-4 | 阶段 4 开始前（系统里 admin 也可以直接改） | 模板 18.5 lossLitersPerBatch |
+| L4 | **所有产品的固定清单**（客户已答应提供，F10）：正式名称（“100% Mango Juice” 写法）、每箱盒数、每托箱数、每箱重量、GTIN（含 Pineapple / Cranberry 核对） | Q-DATA-1/2/3、F10、F13 | 阶段 2 开始前 | 模板 18.3 Items |
+| L21 | **物料编码清单**（客户已答应提供，F17），含目前没有编码的 “Oragnic Liquid Sugar” | F17 | 阶段 2 开始前 | 模板 18.3 Items 的 itemCode 列 |
+| L22 | **各角色的权限设置**：内部有哪些岗位（如仓库、生产、财务），各自能看 / 改哪些模块；哪些 admin 只负责部分客户；客户用户默认能看哪些页面 | F2 | 阶段 1 开始前（可以先用默认模板，上线前再调） | 按 5.2 表格勾选 |
 | L7 | 客户发票 / 每日邮件收件人 | Q-INT-2 | 阶段 6 开始前 | 模板 18.1 |
-| L15 | buyer 销售发票样本（编号和版式） | N8 | 阶段 9 开始前 | PDF / Excel 样本 |
 | L16 | 发信域名的 DNS 管理权限（做 SendGrid 域名验证：SPF / DKIM）；SendGrid 账号 | N12 | 阶段 1 | DNS 账号或由 IT 按我给的记录添加 |
 | L17 | 同步开始日 T0 | N11 | 并行期开始前 | 日期 |
-| L19 | **更多客户标准 PDF 订单样本**：已收到 1 份 McLane 的样本。还需要 2–3 份**其它终端买家**的样本（例如 Michael Lewis、航空配餐），用来确认产品行（样本固定 4 行：Mango / Guava / Passion / Dragon）会不会随买家变化、超过 4 个产品时怎么填；最好还有 1 份同一个 PO 的修订版 | N13–N14、N18 | 阶段 5 开始前 | PDF 原件 |
+| L19 | **更多客户标准 PDF 订单样本**：已收到 1 份 McLane 的样本。F22 已确认订单行不是固定 4 行，所以还需要 2–3 份**产品组合不同**的样本（例如超过 4 个产品、或产品不是 Mango / Guava / Passion / Dragon 的），用来确认多出来的行在 PDF 里是表单字段还是普通文字；最好还有 1 份同一个 PO 的修订版 | N13–N14、N18、F22 | 阶段 5 开始前 | PDF 原件 |
 | L20 | Sunberry 产品的 **客户 SKU 和单瓶 UPC 对照表**（例如 000410317 / 856128004075 = Mango 1L） | N18 产品匹配 | 阶段 5 开始前 | 模板 18.3 加 clientSku、unitUpc 两列 |
 | L18 | T0 期初数据：每个物料 + 批号的余额；未完成订单和 BOL 清单（由 admin 准备） | N11 | T0 前 | 模板 18.8 / 系统表单 |
 | L8 | 原料标准价（当季） | Q-INV-8 | 阶段 7 开始前 | 模板 18.4 rm_standard |
 | L9 | 仓库是否有变化（外租仓库等） | Q-DATA-5 | 阶段 3 开始前 | 文字说明 |
 | L10 | 箱、托盘、原料桶上的条码照片或样本；扫码枪型号 | Q-CNT-5、Q-CNT-6 | 阶段 8 开始前 | 照片 |
-| L11 | Rubicon 自有产品清单 + 产品图 + 销售价 | Q-DATA-4、Q-BUY-3、Q-BUY-6 | 阶段 9 开始前 | 模板 18.3 + 18.4 sale |
-| L12 | buyer 客户名单 | Q-BUY-1 | 阶段 9 开始前 | 模板 18.1 + 18.2 |
 | L13 | 域名 | Q-WEB-5 | 阶段 10 开始前 | 域名 + DNS 管理权限 |
 | L14 | 切换日 | Q-SYNC-8 | 并行期对账稳定后 | 日期 |
+
+> 已取消：L5（并入 L4）、L6（F11 已确认统一 400 L）、L11 / L12 / L15（F1 没有下单客户）。
 
 ---
 
@@ -1696,7 +1848,7 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 | N5 | 信任此设备 30 天 | 允许 | 5.3 |
 | N6 | “重新开始”的含义 | **不导入历史数据**；物料编码沿用现有编码 | 3、15 节 |
 | N7 | 首页署名 | Rubicon Food Products | 6.1 |
-| N8 | buyer 销售发票 | 你会提供样本（L15） | 6.12、8 节 |
+| N8 | buyer 销售发票 | ~~你会提供样本（L15）~~ → F1 已移除 | — |
 | N9 | 编号细节 | 全部同意默认方案：BOL 日期取创建日；批号 NNN 全局递增并接续 Excel；同一产品同月沿用同一批号；每个客户各用一个发票前缀；Organic 200ml 与 1L 用同一套编号规则 | 8 节 |
 | N10 | 并行期发票 | **并行期第一天就用系统正式开票**，Excel 停止开票 | 6.12、15 节 |
 | N11 | T0 期初怎么接上 | **都不自动导入**，期初余额和未完成订单由 admin 手工录入（表单或模板上传）；之后每日同步按 Customer PO 更新这些订单 | 15.2、18.8 |
@@ -1720,5 +1872,40 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 
 ### 21.3 仍需确认
 
-目前没有阻塞开发的问题。只需在阶段 5 开始前提供更多 PDF 样本（L19）和 SKU / UPC 对照表（L20）。
+目前没有阻塞开发的问题。阶段 5 开始前需要提供更多 PDF 样本（L19）和 SKU / UPC 对照表（L20）。
+
+### 21.4 甲方第一轮书面反馈（F1–F24，已落实到各节）
+
+**新需求 / 变更**
+
+| 编号 | 反馈 | 落实 |
+|---|---|---|
+| F1 | 没有下单客户，只有代工客户 | 移除 buyer 门户、产品目录、销售价、销售发票、自有产品；阶段 9 取消（1.4、6.8、6.12、16 节） |
+| F2 | superadmin 可以控制 admin 和客户的访问权限 | 按用户配置：模块 无 / 查看 / 编辑、导出、admin 客户范围、模板；立即生效（5 节） |
+| F3 | 新增配方表（以后可能增加新产品）；配方用来做计划、计算 | 配方管理 + 新产品向导 + 复制 / 版本对比（6.4.6）；生产计划页（6.6.5） |
+| F4 | 原材料库存、进货等记录 | 原料管理页：实际 / 预估占用 / 预估可用，收货和领料记录（6.5.4） |
+| F5 | 根据订单消耗：订单来时预估、虚拟扣减；生产完成后真实扣减；两者要区分 | 两层扣减：预估占用（不产生流水）+ 实际领料（6.6.5、9.4） |
+| F6 | 新订单检查库存和原料是否足够 | 新订单检查，只警告（6.6.5、6.7.3） |
+| F7 | 发货后可能退回，需要考虑 | 退货：按 BOL 登记，退回入库或报废，可选补发（6.9.6） |
+| F8 | 发货时可能拆单，admin 需要介入、人工确认，数据不按公式算时系统不能报错 | 拆单、计算值手工改 + 原因、所有校验只警告并记录确认人、按实发关闭（6.9.2、6.7.3） |
+| F9 | 数据界面要有筛选，能展示和下载数据 | 数据中心（6.10.1） |
+| F23 | superadmin 需要看到每个客户的所有数据，比如库存结余 | 客户视图 + 后台客户切换（6.11） |
+
+**对需求确认书第 5 节（Excel 疑点）的答复**
+
+| 编号 | 对应疑点 | 甲方答复 | 落实 |
+|---|---|---|---|
+| F10 | 5.01 GTIN 重复 | 会提供所有产品的固定清单 | L4 |
+| F11 | 5.02 Dragonfruit “+300” / 5.03 400 vs 500 | 统一用 400 L | 每批损耗默认 400 L，admin 可改（6.4.6、9.3） |
+| F13 | 5.04 产品名写法不同 | 以 “100% Mango Juice” 写法为准 | 正式名称 + 别名（6.4.4） |
+| F14 | 5.05 承运商拼写 | 正式名称 SABRETOOTH、GROUNDLINX、HIGHLIGHT | 承运商主数据 + 别名（6.4.3） |
+| F15 | 5.06 OVERVIEW 13 列 | 对，按产品动态汇总 | 已在计划中 |
+| F16 | 5.07 手写公式 | ✔ 同意以后直接填数值 | — |
+| F17 | 5.08 物料没有编码 | 会提供编码清单 | L21 |
+| F18 | 5.09 `#REF!`、6 周仓储、失效链接、VLOOKUP 范围 | 全部不要 | 发票不再显示金额英文大写；其它本来就不迁移（6.12.3） |
+| F19 | 5.10 产品和地址两份 | 统一一份 | 主数据只维护一份（6.4.4） |
+| F20 | 5.11 PDF 文件名和表单 PO 不一致 | ✔ | 以表单为准，提示确认 |
+| F21 | 5.12 同一 PO 修订 | ✔，并提示 admin 介入 | 识别到修订 / 重复时通知 admin，原订单锁定新 BOL 直到处理（6.8.3 第 6 步） |
+| F22 | 5.13 PDF 固定 4 行 | 不是固定 4 行 | 按实际行数读取，不限行数；仍需更多样本（L19） |
+| F24 | 5.14 并行期只追加 | ✔ | — |
 
