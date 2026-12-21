@@ -1,0 +1,46 @@
+name: Deploy Rubicon frontend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rubicon-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Publish production files
+        env:
+          DEPLOY_KEY: ${{ secrets.RUBICON_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/rubicon_deploy
+          chmod 600 ~/.ssh/rubicon_deploy
+          printf '%s\n' '43.130.144.74 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINToUXNBXrDheREXr/tU95X7y5ouwLsjjTpVQp3skFpp' > ~/.ssh/known_hosts
+          tar -czf /tmp/rubicon-dist.tar.gz -C dist .
+          ssh -T -i ~/.ssh/rubicon_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o IdentitiesOnly=yes rubicondeploy@43.130.144.74 < /tmp/rubicon-dist.tar.gz
+      - name: Verify HTTPS and frontend routes
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 6 --retry-all-errors --retry-delay 5 https://rubiconexotic.live/ -o /tmp/rubicon-home.html
+          cmp dist/index.html /tmp/rubicon-home.html
+          curl -fsS https://rubiconexotic.live/about -o /tmp/rubicon-about.html
+          cmp dist/index.html /tmp/rubicon-about.html
+          test "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://www.rubiconexotic.live/)" = 'https://rubiconexotic.live/'
