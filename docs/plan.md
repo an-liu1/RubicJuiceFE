@@ -1,6 +1,8 @@
-# Rubicon 代工 & 订单管理系统 — 详细产品计划（v7）
+# Rubicon 代工 & 订单管理系统 — 详细产品计划（v8）
 
-> 状态：**规划中，尚未开发**
+> 状态：**公开静态首页已上线；管理系统待进入阶段 1。**
+> v8 变更：腾讯云服务器、前端生产 CI/CD、域名与 HTTPS 已就绪，静态首页已上线至 [rubiconexotic.live](https://rubiconexotic.live/)。后端、业务功能和测试环境仍待实施（见第 14、16 节）。
+>
 > v7 变更（甲方第一轮书面反馈，见 21.4）：
 > - **取消下单客户（buyer）**：只有代工客户；buyer 门户、产品目录、销售发票、Rubicon 自有产品全部移除。
 > - **权限改为由 superadmin 按用户配置**：每个模块分无 / 查看 / 编辑，可限定 admin 能看哪些客户（5.3）。superadmin 可以按客户查看全部数据（客户视图，6.11）。
@@ -193,7 +195,7 @@
 | 日志 / 监控 | pino（nestjs-pino）+ Sentry 免费版 | 结构化日志、错误告警 |
 | 文件存储 | **腾讯云 COS**（对象存储，多伦多） | 上传的 Excel、生成的 PDF、附件、数据库备份 |
 | 测试 | Vitest（FE，已有）+ Jest（BE）+ mongodb-memory-server + Playwright（E2E） | |
-| CI | GitHub Actions（前后端两个仓库） | lint、test、build、构建 Docker 镜像并部署到腾讯云 |
+| CI/CD | GitHub Actions（前后端分仓） | 前端已自动构建并发布静态文件；PR 检查和后端镜像构建、部署待接入（第 14 节） |
 
 ### 4.2 架构图
 
@@ -327,6 +329,7 @@ src/
 
 > 已确认（Q-WEB-1/2/3）：不做 Rubicon Exotic 品牌官网，不做 Where to Buy；只做代工服务介绍、联系表单和登录入口，内容存数据库、admin 在后台编辑。
 
+- **当前进度**：静态首页 `/` 已上线；`/login` 仍是占位页。CMS、联系表单、隐私政策及 Cookie 提示仍待实现。
 - **页面**：首页 `/`（代工服务介绍）、联系 `/contact`、隐私政策 `/privacy`、登录 `/login`。
 - **首页区块**（每个区块都可在后台编辑、排序、显示 / 隐藏）：
   - 顶部导航：Logo、联系我们、**Login** 按钮。
@@ -1470,16 +1473,24 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 
 ## 14. 环境、部署与运维
 
-- **环境**：`local`（docker-compose 起 MongoDB 副本集）、`staging`、`production`。
-- **托管方案**（Q-OPS-1，已确认）：
+### 14.1 已完成：公开前端上线
+
+- **服务器**：腾讯云多伦多独立服务器已配置，已托管静态首页。
+- **域名与 HTTPS**（Q-WEB-5）：[rubiconexotic.live](https://rubiconexotic.live/) 已配置 DNS 和 HTTPS，`www.rubiconexotic.live` 跳转到主域名。
+- **前端 CI/CD**：GitHub Actions 的 [deploy.yml](../.github/workflows/deploy.yml) 在每次推送到 `main` 时构建并发布静态文件到生产环境，也支持手动触发。部署后验证首页 HTTPS、前端路由回退和 `www` 跳转。仅修改文档的推送也会触发部署。
+
+### 14.2 待实施：管理系统环境与部署
+
+- **环境**：`local`（Docker Compose 启动 MongoDB 副本集）、`staging`（测试）、`production`（目前仅公开前端可用）。
+- **后端托管方案**（Q-OPS-1，已确认）：
   - **腾讯云多伦多**：1 台**独立**云服务器（与公司现有网站服务器无关，N4；建议起步 2 核 4 GB，Ubuntu）运行 Docker Compose：
-    - `nginx`：HTTPS 终止、托管前端静态文件、反向代理 `/api`；
+    - `nginx`：沿用现有 HTTPS 和前端静态托管，待增加 API 反向代理；
     - `api`：NestJS 容器；
     - `staging` 环境可以先放在同一台服务器的另一组容器里（不同端口和数据库）。
   - **腾讯云 COS**（多伦多）：上传的 Excel、生成的 PDF、附件、CMS 图片、数据库备份。
   - **MongoDB Atlas 免费集群（M0）**，长期使用（N1）；staging 和 production 各用一个免费集群（Atlas 每个项目只能有一个 M0）。网络访问白名单只放腾讯云服务器的公网 IP。
-- **域名**（Q-WEB-5）：待定，上线前确定；默认 `portal.<域名>` 放系统、`api.<域名>` 放接口（或同域 `/api`）。SSL 用 Let's Encrypt 自动续期。
-- **CI/CD**：GitHub（前后端两个仓库，Q-OPS-5）+ GitHub Actions。PR 时跑 lint、test、build；合并到 main 自动构建 Docker 镜像，推送到腾讯云容器镜像服务（TCR），再通过 SSH 部署到 staging；打 tag 后部署 production。
+- **访问地址与证书**：公开首页沿用现有主域名。系统与 API 是否使用 `portal.rubiconexotic.live`、`api.rubiconexotic.live`，或复用主域名下的路由和 `/api`，在阶段 1 联调前确定；同时检查证书续期和所需的子域名覆盖。网站 HTTPS 不等于 SendGrid 发信域名已验证，后者仍待配置（L16）。
+- **CI/CD 待办**：给前端 PR 增加 lint、test、build 检查；后端单独配置 GitHub Actions（Q-OPS-5），PR 时跑 lint、test、build，合并到后端 `main` 后构建 Docker 镜像、推送腾讯云容器镜像服务（TCR）并通过 SSH 部署 staging，打 tag 后部署后端 production。前端生产发布沿用第 14.1 节的实际流程。
 - **环境变量**：`MONGODB_URI, JWT_SECRET, JWT_REFRESH_SECRET, MFA_ENC_KEY, MAIL_PROVIDER, MAIL_API_KEY, MAIL_FROM, COS_SECRET_ID, COS_SECRET_KEY, COS_BUCKET, COS_REGION, APP_URL, CORS_ORIGINS, SYNC_API_KEY_SALT, SENTRY_DSN`。
 - **种子数据**：创建 superadmin 的命令（`npm run seed:superadmin -- --email ...`，首次登录绑定 MFA）、默认设置、测试数据（用生产工作簿的写法生成 dummy 主数据）。
 - **备份**：后端定时任务每晚 02:00 `mongodump` → 压缩 → 上传 COS（保留 30 天）；每月做一次恢复演练。
@@ -1564,10 +1575,12 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 
 ## 16. 实施阶段与验收标准
 
+**下一步：阶段 1。** 先搭建 NestJS 后端、部署 staging 健康检查并接入 Atlas，再联调登录、MFA 和权限；保持已上线的静态首页可访问。
+
 | 阶段 | 内容 | 交付物 | 验收标准 |
 |---|---|---|---|
-| **0 ✅** | Excel 逻辑解析 | `excel-logic-spec.md` | 已完成 |
-| **1 基础** | 后端脚手架（NestJS、配置、日志、Swagger、健康检查、CI、Docker）；前端基础（Element Plus、i18n 英文、三套布局、axios、路由守卫）；认证 + **全员 MFA**、用户管理、**按用户配置权限（模块 无 / 查看 / 编辑、导出、客户范围、模板，F2）**、种子 superadmin；公开首页 + CMS + 联系表单；腾讯云 staging 环境 + Atlas + COS + 每晚备份 | 可登录的空壳系统 + 公开首页 | 三种角色登录（含 Microsoft Authenticator 绑定）后进入各自布局；越权访问返回 403 / 404；**superadmin 修改某用户权限后，该用户下一次请求立即按新权限生效**；admin 设了客户范围后看不到范围外客户；忘记密码邮件可用；首页内容可在后台编辑并发布；备份文件出现在 COS |
+| **0 准备 ✅** | Excel 逻辑解析；腾讯云服务器、域名、HTTPS 和前端生产 CI/CD；静态首页上线 | `excel-logic-spec.md`、[静态首页](https://rubiconexotic.live/) | 已完成；公开首页可通过 HTTPS 访问，部署流水线验证前端路由与 `www` 跳转 |
+| **1 基础** | 后端脚手架（NestJS、配置、日志、Swagger、健康检查、CI、Docker）；前端基础（Element Plus、i18n 英文、三套布局、axios、路由守卫）；认证 + **全员 MFA**、用户管理、**按用户配置权限（模块 无 / 查看 / 编辑、导出、客户范围、模板，F2）**、种子 superadmin；在现有静态首页上接入 CMS 和联系表单；配置 SendGrid 发信域名；腾讯云 staging 环境 + Atlas + COS + 每晚备份 | 可登录的空壳系统 + 可编辑的公开首页 | 三种角色登录（含 Microsoft Authenticator 绑定）后进入各自布局；越权访问返回 403 / 404；**superadmin 修改某用户权限后，该用户下一次请求立即按新权限生效**；admin 设了客户范围后看不到范围外客户；忘记密码邮件可用；首页内容可在后台编辑并发布；备份文件出现在 COS |
 | **2 主数据 + 同步** | 客户、地址、承运商、物料、价格、配方 CRUD；导入模板 + dummy 数据；**每日 Excel 同步（3 个工作簿，Organic 复用 1L 生产映射）**（期初设置阶段 + 手工期初表单 / 模板、同步开始日 T0、上传页 + 同步小工具 + 导入报告 + 异常队列 + 对账） | 主数据管理；数据同步页面 | 导入两次结果一致（幂等）；手工期初录入后与 Excel 对账为 0；之后每日对账差异为 0 |
 | **3 库存** | 流水与余额（事务）、收货 / 期初 / 调整 / 样品 / 报废表单、冲销、负库存警告、月结锁账、流水和余额查询、原料管理页（实际库存部分） | 库存模块 | 并发写入时余额正确；冲销后余额恢复；负库存弹出警告；锁账月份不能录入 |
 | **4 生产 + 配方 + 计划** | 生产单向导（计算预览、过账、作废、附件）、批号生成、空白 QC 批次单 PDF；**配方管理 + 新产品向导 + 复制 / 版本对比**（F3）；配方计算（每批损耗默认 400 L）与成本；**生产计划页**（F3）；**原料预估占用**（F5） | 生产 / 配方 / 计划模块 | 用 Excel 历史生产记录回放：批次、损耗、建议用量与 Excel 一致；新建一个测试产品 + 配方后，可以直接用于生产单和计划；有未发订单时预估占用正确，生产过账后占用自动减少、实际库存按领料扣减，两者不重复 |
@@ -1576,7 +1589,7 @@ refreshTokens    { userId, tokenHash, expiresAt, revokedAt }    // TTL
 | **7 发票** | 代工费 / 原料费发票、开票前同步和对账检查、PDF、邮件、发票日志、付款状态标记 | 发票模块（**并行期第一天就正式使用**） | 在 staging 用最近 4 周 Excel 数据（仅测试用）生成发票，金额与 Excel 发票一致（误差 ≤ 0.01）后才上线 |
 | **8 盘点** | 盘点单（明盘）、扫码枪 / 摄像头 / 导入、差异审核、审批生成调整 | 盘点模块 | 用真实扫码枪和手机、真实条码测试；审批后余额等于实盘数 |
 | ~~**9 buyer 门户**~~ | **已移除**（F1：没有下单客户） | — | — |
-| **10 上线** | 生产环境部署、域名 + SSL + 邮件域名验证、staging UAT、确定 T0 并开始并行期、按模块切换、培训、中英文图文操作手册 | 上线 | 满足 15.3 的切换条件 |
+| **10 上线** | 管理系统生产部署，复核 HTTPS 和邮件发送，完成 staging UAT、确定 T0 并开始并行期、按模块切换、培训、中英文图文操作手册 | 管理系统上线 | 满足 15.3 的切换条件 |
 
 ---
 
@@ -1676,7 +1689,7 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 | Q-WEB-2 | 内容存数据库，后台可编辑（CMS） |
 | Q-WEB-3 | 不做 Where to Buy |
 | Q-WEB-4 | 素材由你提供，没有的先用占位图 |
-| Q-WEB-5 | 域名待定（上线前） |
+| Q-WEB-5 | 公开域名 [rubiconexotic.live](https://rubiconexotic.live/) 已配置并启用 HTTPS；系统与 API 的访问地址在阶段 1 联调前确定（第 14 节） |
 | Q-WEB-6 | 需要基础版隐私政策和 Cookie 提示 |
 
 ### C. 主数据
@@ -1828,9 +1841,10 @@ clientCode、itemCode*、lotCode、qty*、unit*、asOfDate*
 | L8 | 原料标准价（当季） | Q-INV-8 | 阶段 7 开始前 | 模板 18.4 rm_standard |
 | L9 | 仓库是否有变化（外租仓库等） | Q-DATA-5 | 阶段 3 开始前 | 文字说明 |
 | L10 | 箱、托盘、原料桶上的条码照片或样本；扫码枪型号 | Q-CNT-5、Q-CNT-6 | 阶段 8 开始前 | 照片 |
-| L13 | 域名 | Q-WEB-5 | 阶段 10 开始前 | 域名 + DNS 管理权限 |
 | L14 | 切换日 | Q-SYNC-8 | 并行期对账稳定后 | 日期 |
 
+> 已完成：L13（[rubiconexotic.live](https://rubiconexotic.live/) 已配置域名和 HTTPS，无需另行提供公开域名）。L16 的 SendGrid 发信域名验证仍需配合。
+>
 > 已取消：L5（并入 L4）、L6（F11 已确认统一 400 L）、L11 / L12 / L15（F1 没有下单客户）。
 
 ---
