@@ -1,7 +1,7 @@
 <script setup>
 import { RouterLink } from 'vue-router'
 import SiteLogo from './SiteLogo.vue'
-import { company, nav } from '@/content/site'
+import { contact, nav } from '@/content/site'
 
 const year = new Date().getFullYear()
 </script>
@@ -11,7 +11,7 @@ const year = new Date().getFullYear()
     <div class="container grid">
       <div>
         <SiteLogo light />
-        <p class="about">Juice co-packing for brands across North America.</p>
+        <p class="about">{{ contact?.footer }}</p>
       </div>
 
       <div>
@@ -20,22 +20,24 @@ const year = new Date().getFullYear()
           <li v-for="item in nav" :key="item.href">
             <RouterLink :to="{ path: '/', hash: item.href }">{{ item.label }}</RouterLink>
           </li>
+          <li><RouterLink to="/privacy">Privacy policy</RouterLink></li>
+          <li><RouterLink to="/contact">Contact us</RouterLink></li>
           <li><RouterLink to="/login">Customer login</RouterLink></li>
         </ul>
       </div>
 
       <div>
         <h3>Contact</h3>
-        <address>
-          <span v-for="line in company.address" :key="line">{{ line }}</span>
-          <a :href="company.phoneHref">{{ company.phone }}</a>
-          <a v-if="company.email" :href="`mailto:${company.email}`">{{ company.email }}</a>
+        <address v-if="contact">
+          <span v-for="line in contact.address.split('\n')" :key="line">{{ line }}</span>
+          <a :href="'tel:' + contact.phone.replace(/[^+\d]/g, '')">{{ contact.phone }}</a>
+          <a v-if="contact.email" :href="`mailto:${contact.email}`">{{ contact.email }}</a>
         </address>
       </div>
     </div>
 
     <div class="container bottom">
-      <span>© {{ year }} {{ company.name }}. All rights reserved.</span>
+      <span>© {{ year }} Rubicon Food Products. All rights reserved.</span>
     </div>
   </footer>
 </template>

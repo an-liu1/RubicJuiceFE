@@ -68,8 +68,11 @@ export async function api(path, method = 'GET', body) {
   const send = () =>
     fetch('/api/v1/' + path, {
       method,
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      headers: {
+        Authorization: 'Bearer ' + token,
+        ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body instanceof FormData ? body : JSON.stringify(body),
     })
   let response = await send()
   if (response.status === 401) {
@@ -92,4 +95,11 @@ export async function api(path, method = 'GET', body) {
   const data = await response.json()
   if (!response.ok) throw new Error(data.message || 'Request failed. Please try again.')
   return data
+}
+export function canPublish(user, edit = false) {
+  return (
+    user?.role === 'superadmin' ||
+    (user?.role === 'admin' &&
+      (user.permissions?.cms === 'edit' || (!edit && user.permissions?.cms === 'view')))
+  )
 }

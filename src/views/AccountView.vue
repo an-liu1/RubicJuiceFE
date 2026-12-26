@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { account, logout, canManage } from '../session'
+import { account, logout, canManage, canPublish } from '../session'
 const router = useRouter()
 const failed = ref(false)
 async function signOut() {
@@ -23,6 +23,13 @@ async function signOut() {
     <p v-if="canManage(account)" style="margin-top: 24px">
       <RouterLink class="btn btn-primary" to="/admin/users">Users &amp; permissions</RouterLink>
     </p>
+    <div
+      v-if="canPublish(account)"
+      style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px"
+    >
+      <RouterLink class="btn btn-dark" to="/admin/website">Website Content</RouterLink
+      ><RouterLink class="btn btn-dark" to="/admin/messages">Messages</RouterLink>
+    </div>
     <p v-if="failed" role="alert">Could not sign out. Please retry.</p>
     <button class="btn btn-dark" @click="signOut">Sign out</button>
   </section>
