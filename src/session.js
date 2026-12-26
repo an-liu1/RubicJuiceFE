@@ -55,3 +55,41 @@ export async function logout() {
   account.value = null
   token = undefined
 }
+
+export function canManage(user) {
+  return (
+    user?.role === 'superadmin' ||
+    (user?.role === 'admin' && ['view', 'edit'].includes(user.permissions?.users))
+  )
+}
+
+let refreshing
+export async function api(path, method = 'GET', body) {
+  const send = () =>
+    fetch('/api/v1/' + path, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  let response = await send()
+  if (response.status === 401) {
+    refreshing ??= auth('refresh').finally(() => {
+      refreshing = undefined
+    })
+    try {
+      await refreshing
+    } catch {
+      account.value = null
+      location.replace('/login')
+      throw new Error('Your session expired.')
+    }
+    response = await send()
+  }
+  if (response.status === 403) {
+    location.replace('/403')
+    throw new Error('Access denied.')
+  }
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.message || 'Request failed. Please try again.')
+  return data
+}

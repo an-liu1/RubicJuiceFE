@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { account, logout } from '../session'
+import { account, logout, canManage } from '../session'
 const router = useRouter()
 const failed = ref(false)
 async function signOut() {
@@ -19,7 +19,10 @@ async function signOut() {
       account.role === 'client' ? 'Customer Portal' : 'Rubicon Internal'
     }}</span>
     <h1>Welcome, {{ account.name }}</h1>
-    <p>{{ account.email }}</p>
+    <p>{{ account.email }} · {{ account.role }}</p>
+    <p v-if="canManage(account)" style="margin-top: 24px">
+      <RouterLink class="btn btn-primary" to="/admin/users">Users &amp; permissions</RouterLink>
+    </p>
     <p v-if="failed" role="alert">Could not sign out. Please retry.</p>
     <button class="btn btn-dark" @click="signOut">Sign out</button>
   </section>

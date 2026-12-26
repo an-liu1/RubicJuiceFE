@@ -12,7 +12,11 @@ const error = ref('')
 const busy = ref(false)
 const setup = ref(null)
 const codes = ref([])
-let challenge
+let challenge = location.hash.match(/^#setup=([a-f0-9]{64})$/)?.[1]
+if (challenge) {
+  stage.value = 'change'
+  history.replaceState(history.state, '', location.pathname)
+}
 let home
 const title = computed(
   () =>
